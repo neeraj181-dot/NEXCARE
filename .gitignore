@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env*
+*.log
+
+.refact/
+.firebase/
+.env
+*-export*/
+firestore_export/
+auth_export/
+firebase-export-metadata.json
+*serviceAccount*.json
+*.pem

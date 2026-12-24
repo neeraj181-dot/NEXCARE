@@ -1,0 +1,113 @@
+rules_version = '2';
+// Local prototype. Trusted seed owns staff roles and bed identities.
+// receptionData/demo contains private patients and frozen legacy stays/beds.
+// stays/{id} stores private authorization, admission and handover records.
+// placements/{patient} is the single active placement lock per hospital ID.
+// wardBeds/{bed} is the matching lock per physical bed. No client deletes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function role() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role;
+    }
+    function reception() { return request.auth != null && role() == 'reception'; }
+    function head() { return request.auth != null && role() == 'head-nurse'; }
+    function staff() { return request.auth != null && role() in ['reception','head-nurse']; }
+    function placement(p) { return /databases/$(database)/documents/placements/$(p); }
+    function bedPath(b) { return /databases/$(database)/documents/wardBeds/$(b); }
+    function stay(id) { return /databases/$(database)/documents/stays/$(id); }
+    function only(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function validId(id) { return id is string && id.matches('^[a-zA-Z0-9_-]{1,80}$'); }
+    match /staff/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /receptionData/demo {
+      allow get: if reception();
+      allow update: if reception() && only(['patients']) && request.resource.data.patients is list
+        && request.resource.data.patients.size() >= resource.data.patients.size()
+        && request.resource.data.patients.size() <= 100;
+    }
+    match /stays/{id} {
+      allow read: if reception();
+      function validNew(d) {
+        let q = getAfter(placement(d.patient)).data;
+        return validId(id) && d.id == id && d.patient.matches('^P-[0-9]+$')
+          && d.keys().hasOnly(['id','patient','type','time','authorized','reference','createdAt'])
+          && d.authorized == true && d.createdAt == request.time
+          && d.reference is string && d.reference.size() <= 500
+          && d.type in ['Routine','Emergency'] && d.time is string && d.time.size() == 16
+          && q.status == 'waiting' && q.id == id && q.type == d.type && q.time == d.time;
+      }
+      function validHandover(h) {
+        return h.keys().hasOnly(['nurse','time','note','recordedBy','recordedAt'])
+          && h.recordedBy == request.auth.uid && h.nurse is string && h.nurse.size() > 0
+          && h.nurse.size() <= 80 && h.time is string && h.note is string && h.note.size() <= 500
+          && h.recordedAt is string;
+      }
+      function validChange(d) {
+        let q = getAfter(placement(d.patient)).data;
+        return q.id == id && !resource.data.get('released',false) && (
+          (q.status == 'occupied' && q.bed == d.bed && (
+            (only(['bed','ward','assignedRoom','confirmedAt']) && !('bed' in resource.data)
+              && d.confirmedAt == request.time && d.ward == q.ward
+              && d.assignedRoom == getAfter(bedPath(q.bed)).data.room)
+            || (only(['handover']) && !('handover' in resource.data) && validHandover(d.handover))))
+          || (q.status == 'released' && only(['released']) && d.released == true));
+      }
+      allow create: if reception() && validNew(request.resource.data);
+      allow update: if reception() && validChange(request.resource.data);
+    }
+    match /placements/{patient} {
+      allow read: if staff();
+      function validRequest(d) {
+        return d.keys().hasOnly(['id','patient','type','time','status','ward','room','bed'])
+          && d.patient == patient && validId(d.id) && d.status == 'waiting'
+          && d.ward == '' && d.room == '' && d.bed == ''
+          && !exists(stay(d.id)) && getAfter(stay(d.id)).data.patient == patient;
+      }
+      function verified(old,d) {
+        return old.status == 'waiting' && d.status == 'verified' && only(['ward','room','status'])
+          && d.ward is string && d.ward.size() > 0 && d.ward.size() <= 64
+          && d.room is string && d.room.size() <= 64
+          && (old.ward == '' || d.ward == old.ward) && (old.room == '' || d.room == old.room);
+      }
+      function reserved(old,d) {
+        let b = getAfter(bedPath(d.bed)).data;
+        return old.status == 'verified' && d.status == 'reserved' && only(['status','bed'])
+          && validId(d.bed) && get(bedPath(d.bed)).data.status == 'ready'
+          && b.status == 'reserved' && b.patient == patient
+          && b.ward == old.ward && (old.room == '' || old.room == b.room);
+      }
+      function finalize(old,d) {
+        let b = getAfter(bedPath(old.bed)).data;
+        let record = getAfter(stay(old.id)).data;
+        return only(['status']) && record.patient == patient && record.bed == old.bed &&
+          ((old.status == 'reserved' && d.status == 'occupied' && b.status == 'occupied'
+            && b.patient == patient && record.confirmedAt == request.time)
+          || (old.status == 'occupied' && d.status == 'released' && b.status == 'cleaning'
+            && b.patient == '' && record.released == true));
+      }
+      allow create: if reception() && validRequest(request.resource.data);
+      allow update: if (head() && (verified(resource.data,request.resource.data)
+          || reserved(resource.data,request.resource.data)))
+        || (reception() && ((resource.data.status == 'released' && validRequest(request.resource.data))
+          || finalize(resource.data,request.resource.data)));
+    }
+    match /wardBeds/{bed} {
+      allow read: if staff();
+      function validChange(old,d) {
+        return only(['patient','status']) && (
+          (head() && old.status == 'ready' && old.patient == '' && d.status == 'reserved'
+            && d.patient.matches('^P-[0-9]+$') && getAfter(placement(d.patient)).data.bed == bed
+            && getAfter(placement(d.patient)).data.status == 'reserved')
+          || (reception() && old.status == 'reserved' && d.status == 'occupied' && d.patient == old.patient
+            && getAfter(placement(old.patient)).data.status == 'occupied'
+            && getAfter(placement(old.patient)).data.bed == bed)
+          || (reception() && old.status == 'occupied' && d.status == 'cleaning' && d.patient == ''
+            && getAfter(placement(old.patient)).data.status == 'released'
+            && getAfter(placement(old.patient)).data.bed == bed)
+          || (head() && old.status == 'cleaning' && d.status == 'ready' && d.patient == ''));
+      }
+      allow update: if validChange(resource.data,request.resource.data);
+    }
+  }
+}

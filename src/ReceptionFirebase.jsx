@@ -1,0 +1,96 @@
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { collection, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { auth, db, receptionRef, staffRef } from './firebase-local.js';
+import { Shell, SectionContext } from './components.jsx';
+import { Reception, HeadNurse } from './Portals.jsx';
+import SignIn from './SignIn.jsx';
+
+function receptionData(data) {
+  // Migrated active records replace their legacy versions by ID, never by patient.
+  const stays = new Map(data.private.admissions.map(a => [a.id, a]));
+  for (const stay of data.stays) stays.set(stay.id, stay);
+  const admissions = [...stays.values()].map(stay => {
+    const request = data.requests.find(q => q.id === stay.id);
+    return { ...stay, request };
+  }).sort((a,b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  return { patients: data.private.patients, beds: data.beds, admissions };
+}
+
+export default function ReceptionFirebase({ role, section, sample, updateSample }) {
+  const [user, setUser] = useState(undefined);
+  const [data, setData] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reception = role.id === 'reception';
+
+  useEffect(() => onAuthStateChanged(auth, account => {
+    setUser(account);
+    setData({});
+    setError('');
+  }), []);
+
+  useEffect(() => {
+    if (!user || section === 'login') return;
+    const listeners = [];
+    let active = true;
+    function watch(key, ref) {
+      listeners.push(onSnapshot(ref, { includeMetadataChanges: true }, snap => {
+        if (!active || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+        const value = snap.docs ? snap.docs.map(row => row.data()) : snap.data();
+        if (!value || (key === 'beds' && !value.length)) {
+          setError('Run npm run firebase:seed to prepare local admission data.');
+          return;
+        }
+        setData(previous => ({ ...previous, [key]: value }));
+      }, () => {
+        if (active) setError('Firestore unavailable or access denied. Check the local emulators.');
+      }));
+    }
+    getDoc(staffRef(user.uid)).then(profile => {
+      if (!active) return;
+      if (profile.data()?.role !== role.id) {
+        setError('Sign out and use the account for this portal.');
+        return;
+      }
+      watch('requests', collection(db, 'placements'));
+      watch('beds', collection(db, 'wardBeds'));
+      if (reception) {
+        watch('private', receptionRef);
+        watch('stays', collection(db, 'stays'));
+      }
+    }).catch(() => { if (active) setError('Cannot check local staff access.'); });
+    return () => {
+      active = false;
+      listeners.forEach(stop => stop());
+    };
+  }, [user, role.id, reception, section === 'login']);
+
+  async function updatePatients(transform) {
+    if (busy) throw Error('Please wait for the previous save.');
+    setBusy(true);
+    try {
+      await runTransaction(db, async tx => {
+        const current = (await tx.get(receptionRef)).data();
+        const changed = transform(current);
+        if (changed === current) throw Error('Record changed. Search again before registering.');
+        tx.update(receptionRef, { patients: changed.patients });
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (user === undefined) return <p role="status">Checking Firebase sign-in...</p>;
+  if (section === 'login' || !user) return <SignIn role={role} />;
+  const loaded = data.beds && data.requests && (!reception || (data.private && data.stays));
+  return <SectionContext.Provider value={section}>
+    <Shell role={role} section={section} firebase onSignOut={() => signOut(auth)}>
+      {error ? <p role="alert" className="notice">{error}</p>
+        : !loaded ? <p role="status">Connecting to local Firestore...</p>
+        : reception ? <Reception s={receptionData(data)} update={updatePatients} staffId={user.uid} />
+        : <HeadNurse s={sample} update={updateSample} placement={data} />}
+      {busy && <p role="status">Saving to Firestore...</p>}
+    </Shell>
+  </SectionContext.Provider>;
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">NexCare icon</title>
+  <path fill="#F26522" d="M32 8C24 1 13 2 6 7Q4 8.5 4 12V26C4 42 14 54 30 61Q32 62 34 61C50 54 60 42 60 26V12Q60 8.5 58 7C51 2 40 1 32 8Z"/>
+  <path fill="#FFF" d="M16 30V16H21Q24 16 26 18.5L40 36V22Q40 16 46 16H48V32Q48 40 42 46H39L24 27V44Q16 38 16 30Z"/>
+</svg>

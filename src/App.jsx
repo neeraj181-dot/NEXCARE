@@ -1,0 +1,25 @@
+import React,{useEffect,useState} from 'react';
+import {roles,initial} from './data.js';
+import SignIn from './SignIn.jsx';
+import ReceptionFirebase from './ReceptionFirebase.jsx';
+import {SelectPortal,Shell,SectionContext,slug} from './components.jsx';
+import {Reception,Nurse,Doctor,HeadNurse,Lab,Pharmacy,Patient,Admin} from './Portals.jsx';
+const components={reception:Reception,nurse:Nurse,doctor:Doctor,'head-nurse':HeadNurse,lab:Lab,pharmacy:Pharmacy,patient:Patient,admin:Admin};
+function readRoute(){
+  const [id,raw='overview']=location.hash.replace(/^#\//,'').split('/');
+  const role=roles.find(r=>r.id===id);
+  if (raw === 'login') return {id, section: 'login'};
+  const requested=id==='reception' && raw==='assign-bed' ? 'admissions' : raw;
+  const section=role?.sections.some(s=>slug(s)===requested)?requested:'overview';
+  return {id,section};
+}
+export default function App(){
+  const [route,setRoute]=useState(readRoute),[s,update]=useState(initial);
+  useEffect(()=>{const onHash=()=>{setRoute(readRoute());window.scrollTo(0,0)};window.addEventListener('hashchange',onHash);return()=>window.removeEventListener('hashchange',onHash)},[]);
+  const role=roles.find(r=>r.id===route.id);
+  if(!role)return <SelectPortal roles={roles}/>;
+  if(role.id==='reception'||role.id==='head-nurse')return <ReceptionFirebase key={role.id} sample={s} updateSample={update} role={role} section={route.section}/>;
+  if (route.section === 'login') return <SignIn key={role.id} role={role} />;
+  const Portal=components[role.id];
+  return <SectionContext.Provider value={route.section}><Shell key={role.id} role={role} section={route.section}><Portal s={s} update={update}/></Shell></SectionContext.Provider>
+}

@@ -1,0 +1,5 @@
+import React,{useState} from 'react';
+import {Panel,Table,Tag,Field,Notice} from '../../components.jsx';
+import {uid,field,patientName,PatientSelect,Safety} from '../shared.jsx';
+
+export function Admin({s,update}){return <><Panel title="Staff accounts" sub="Frontend-only staff directory, not real account creation."><Table headers={['Staff ID','Name','Role','Ward']} rows={s.staff.map(u=>[u.id,u.name,u.role,u.ward])}/><form onSubmit={e=>{e.preventDefault();const d=field(e);update(x=>({...x,staff:[...x.staff,{id:'S-'+(101+x.staff.length),...d}]}));e.currentTarget.reset()}}><Field label="Fictional staff name"><input name="name" required/></Field><Field label="Role"><select name="role">{['Reception','Nurse','Head nurse','Doctor','Laboratory','Pharmacy','Administrator'].map(r=><option key={r}>{r}</option>)}</select></Field><Field label="Ward"><select name="ward"><option>Ward A</option><option>Ward B</option></select></Field><button>Add staff to preview</button></form></Panel><Panel title="Ward configuration"><Table headers={['Ward','Bed','Status']} rows={s.beds.map(b=>[b.ward,b.id,b.patient?'Occupied':'Available'])}/></Panel></>}
