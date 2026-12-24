@@ -1,6 +1,6 @@
 # NEXCARE 🏥
 
-## NexCare 3 · Current local prototype
+## NexCare  · Current local prototype
 
 Reception and Head Nurse use local Firebase Authentication and Firestore. Reception records manual clinical authorization and sends a bed request. Head Nurse verifies the placement instruction and reserves a ready bed. Reception confirms the admission and records the ward handover.
 
