@@ -10,11 +10,12 @@ export default function SignIn({ role }) {
   const [error, setError] = useState('');
   const [busy,setBusy]=useState(false);
   const demoId = role.id + '@nexcare.example';
+  const individual = ['doctor','nurse','pharmacy','patient'].includes(role.id);
 
   async function signIn(event) {
     event.preventDefault();
     const fields = event.currentTarget.elements;
-    if(role.id==='reception'||role.id==='head-nurse'){
+    if(role.id==='reception'||role.id==='head-nurse'||individual){
       setBusy(true);setError('');
       try{const result=await signInWithEmailAndPassword(auth,fields.email.value,fields.password.value);
         const profile=await getDoc(staffRef(result.user.uid));
@@ -37,12 +38,12 @@ export default function SignIn({ role }) {
         <form onSubmit={signIn} autoComplete="off">
           <img className="signin-brand" src="/nexcare-wordmark.svg" alt="NexCare" width="154" />
           <h1>{role.name} portal</h1>
-          <p>Sign in with the prefilled demo details.</p>
+          <p>{individual ? 'Sign in with your assigned '+role.id+' demo account.' : 'Sign in with the prefilled demo details.'}</p>
           <label htmlFor="email">Email address</label>
-          <input id="email" type="email" defaultValue={demoId} required />
+          <input id="email" type="email" defaultValue={individual ? '' : demoId} required />
           <label htmlFor="password">Password</label>
           <div className="signin-password">
-            <input id="password" type={visible ? 'text' : 'password'} defaultValue="nexcare" required />
+            <input id="password" type={visible ? 'text' : 'password'} defaultValue={individual ? '' : 'nexcare'} required />
             <button type="button" onClick={() => setVisible(!visible)}
               aria-label={visible ? 'Hide password' : 'Show password'}>
               {visible ? <EyeOff /> : <Eye />}

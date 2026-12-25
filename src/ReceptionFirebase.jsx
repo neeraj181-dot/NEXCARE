@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, runTransaction, where } from 'firebase/firestore';
 import { auth, db, receptionRef, staffRef } from './firebase-local.js';
 import { Shell, SectionContext } from './components.jsx';
-import { Reception, HeadNurse } from './Portals.jsx';
+import { Reception, HeadNurse, Nurse, Doctor, Pharmacy, Patient } from './Portals.jsx';
 import SignIn from './SignIn.jsx';
 
 function receptionData(data) {
@@ -23,6 +23,7 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const reception = role.id === 'reception';
+  const clinician = ['doctor','nurse'].includes(role.id);
 
   useEffect(() => onAuthStateChanged(auth, account => {
     setUser(account);
@@ -47,10 +48,30 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
         if (active) setError('Firestore unavailable or access denied. Check the local emulators.');
       }));
     }
-    getDoc(staffRef(user.uid)).then(profile => {
+    getDoc(staffRef(user.uid)).then(async profile => {
       if (!active) return;
       if (profile.data()?.role !== role.id) {
         setError('Sign out and use the account for this portal.');
+        return;
+      }
+      if (clinician || role.id === 'pharmacy' || role.id === 'patient') {
+        const identity = (await getDoc(doc(db, role.id+'Roster', user.uid))).data();
+        if (!active) return;
+        if (identity?.uid !== user.uid || identity.email !== user.email) {
+          setError('Account does not match the local roster.');
+          return;
+        }
+        setData({profile: identity});
+        if (role.id === 'patient') return;
+        if (role.id === 'pharmacy') {
+          watch('orders', collection(db,'pharmacyOrders'));
+          watch('inventory', collection(db,'inventory'));
+          return;
+        }
+        watch('assigned', query(collection(db, role.id+'Assignments'),
+          where(role.id+'Uid', '==', user.uid),
+          ...(role.id === 'nurse' ? [where('ward', '==', identity.ward)] : []),
+          where('status', '==', 'occupied')));
         return;
       }
       watch('requests', collection(db, 'placements'));
@@ -58,6 +79,9 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
       if (reception) {
         watch('private', receptionRef);
         watch('stays', collection(db, 'stays'));
+      } else {
+        watch('roster', collection(db, 'nurseRoster'));
+        watch('doctors', collection(db, 'doctorRoster'));
       }
     }).catch(() => { if (active) setError('Cannot check local staff access.'); });
     return () => {
@@ -83,13 +107,20 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
 
   if (user === undefined) return <p role="status">Checking Firebase sign-in...</p>;
   if (section === 'login' || !user) return <SignIn role={role} />;
-  const loaded = data.beds && data.requests && (!reception || (data.private && data.stays));
+  const loaded = role.id === 'patient' ? data.profile?.uid === user.uid
+    : role.id === 'pharmacy' ? data.profile?.uid === user.uid && data.orders && data.inventory
+    : clinician ? data.profile?.uid === user.uid && data.assigned
+    : data.beds && data.requests && (reception ? data.private && data.stays : data.roster && data.doctors);
   return <SectionContext.Provider value={section}>
     <Shell role={role} section={section} firebase onSignOut={() => signOut(auth)}>
       {error ? <p role="alert" className="notice">{error}</p>
         : !loaded ? <p role="status">Connecting to local Firestore...</p>
+        : role.id === 'nurse' ? <Nurse profile={data.profile} assigned={data.assigned} />
+        : role.id === 'doctor' ? <Doctor profile={data.profile} assigned={data.assigned} />
+        : role.id === 'pharmacy' ? <Pharmacy {...data} />
+        : role.id === 'patient' ? <Patient key={user.uid} profile={data.profile} />
         : reception ? <Reception s={receptionData(data)} update={updatePatients} staffId={user.uid} />
-        : <HeadNurse s={sample} update={updateSample} placement={data} />}
+        : <HeadNurse s={sample} update={updateSample} placement={data} staffId={user.uid} />}
       {busy && <p role="status">Saving to Firestore...</p>}
     </Shell>
   </SectionContext.Provider>;
