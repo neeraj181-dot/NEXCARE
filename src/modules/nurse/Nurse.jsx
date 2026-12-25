@@ -1,6 +1,8 @@
-import React from 'react';
-import { Field, Panel, Table } from '../../components.jsx';
+import React, {useContext} from 'react';
+import { Field, Panel, Table, SectionContext } from '../../components.jsx';
 import { PatientChart, RecordForm, VitalHistory } from '../ClinicalRecords.jsx';
+import {OverviewCard, OverviewLink} from '../OverviewCard.jsx';
+import {WardSafety, useWardSafety} from './WardSafety.jsx';
 
 const readings = [
   ['temperatureC','Temperature (°C)',10,50,0.1],
@@ -18,15 +20,34 @@ function parseVitals(fields) {
 }
 
 export function Nurse({profile, assigned}) {
+  const section = useContext(SectionContext);
+  const safety = useWardSafety(profile.ward);
+  const pendingAlerts = safety.alerts?.filter(alert => !alert.acknowledgedAt).length;
+  if (section === 'overview') return <>
+    <OverviewCard title="Current assignments" sub={profile.name}
+      metrics={[["Ward", profile.ward], ["Assigned patients", assigned.length]]}
+      message={!assigned.length && 'No patients are currently assigned to you.'}>
+      <OverviewLink role="nurse" page="assigned-patients" primary>View assigned patients</OverviewLink>
+    </OverviewCard>
+    <div className="two">
+      <OverviewCard title="Vital signs" message={assigned.length
+        ? 'Open an assigned patient’s chart to record vitals or review past readings.'
+        : 'Nursing charts are available once you have an active assignment.'}>
+        <OverviewLink role="nurse" page="nursing-records">Open nursing records</OverviewLink>
+      </OverviewCard>
+      <OverviewCard title="Ward safety" sub={safety.status} message={safety.feedError ? 'Ward alerts are unavailable.' :
+        pendingAlerts === undefined ? 'Checking ward alerts…' : pendingAlerts ? `${pendingAlerts} unacknowledged demo ${pendingAlerts === 1 ? 'alert' : 'alerts'}.` : 'No unacknowledged demo alerts.'}>
+        <OverviewLink role="nurse" page="safety-alerts">View safety alerts</OverviewLink>
+      </OverviewCard>
+    </div>
+  </>;
   return <>
     <Panel title="Assigned patients" sub={[profile.name, profile.ward, profile.email].join(' · ')}>
       <Table headers={['Patient','Hospital ID','Bed','Ward']}
         rows={assigned.map(a => [a.patientName, a.patient, a.bed, a.ward])}
         empty="No patients are currently assigned to you." />
     </Panel>
-    <Panel title="Safety alerts" sub="Ward monitoring is disconnected.">
-      <p className="empty">No live alerts are available.</p>
-    </Panel>
+    <WardSafety profile={profile} safety={safety} />
     <Panel title="Nursing records" sub="Vital signs · Time recorded automatically on save. Medication administration is disconnected.">
       <PatientChart assigned={assigned}>{admission=><>
         <h3>New observation · {profile.name}</h3>

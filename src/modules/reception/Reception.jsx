@@ -1,6 +1,7 @@
 import React, { useContext, useState } from 'react';
 import { Panel, Table, Tag, Field, Notice, SectionContext } from '../../components.jsx';
 import { uid, field, patientName } from '../shared.jsx';
+import { OverviewCard, OverviewLink } from '../OverviewCard.jsx';
 
 import { sendRequest, changePlacement } from '../../placement.js';
 
@@ -55,33 +56,28 @@ function duplicate(patients, details) {
     (Number(p.age) === Number(details.age) || digits(p.phone) === digits(details.phone)));
 }
 
-function Overview({ s, openQueue }) {
+function Overview({ s }) {
   const beds = s.beds;
   const waiting = pending(s);
   const occupied = beds.filter(b => b.status === 'occupied');
-  const recent = (s.admissions || []).filter(a => a.bed);
-  const existing = occupied.filter(b => !recent.some(a => a.bed === b.id && !a.released));
+  const latest = s.admissions.find(a => a.bed && !a.released);
+  const reserved = waiting.filter(a => a.request?.status === 'reserved').length;
   return <>
-    <div className="stats">
-      <div><span>Pending admissions</span><strong>{waiting.length}</strong></div>
-      <div><span>Available beds</span><strong>{beds.filter(b => b.status === 'ready').length}</strong></div>
-      <div><span>Occupied beds</span><strong>{occupied.length}</strong></div>
+    <OverviewCard title="Admission queue" sub="Head Nurse verifies placement and completes admission."
+      metrics={[["Pending admissions", waiting.length], ["Waiting for bed", waiting.length-reserved], ["Reserved", reserved]]}
+      message={!waiting.length && 'No pending admissions.'}>
+      <OverviewLink role="reception" page="admissions">View admissions</OverviewLink>
+    </OverviewCard>
+    <div className="two">
+      <OverviewCard title="Bed occupancy"
+        metrics={[["Ready beds", beds.filter(b => b.status === 'ready').length], ["Occupied beds", occupied.length]]}
+        message={latest ? <>Latest active admission · {patientLabel(s, latest.patient)} · {latest.bed}</> : 'No recent active admission recorded.'}>
+        <OverviewLink role="reception" page="assigned-beds">View assigned beds</OverviewLink>
+      </OverviewCard>
+      <OverviewCard title="Patient registration" metrics={[["Registered patients", s.patients.length]]}>
+        <OverviewLink role="reception" page="patient-registration" primary>Find or register a patient</OverviewLink>
+      </OverviewCard>
     </div>
-    <Panel title="Pending admissions" sub="Head Nurse verifies placement and completes admission">
-      <Table headers={['Patient', 'Type', 'Status', 'Admission time', 'Action']}
-        empty="No admissions awaiting a bed."
-        rows={waiting.map(a => [patientLabel(s, a.patient), a.type, allocationLabel(s, a), a.time.replace('T', ' '),
-          <button className="outline" onClick={() => openQueue(a.patient)}>Review admission</button>])} />
-      <button onClick={() => { location.hash = '/reception/patient-registration'; }}>Find or register patient</button>
-    </Panel>
-    <Panel title="Recent admissions">
-      <Table headers={['Patient', 'Location', 'Bed', 'Admission time', 'Status']}
-        rows={[
-          ...recent.map(a => [patientLabel(s, a.patient), locationLabel(a), a.bed, a.time.replace('T', ' '),
-            a.released ? 'Bed released' : a.request?.nurse ? 'Nurse assigned: ' + a.request.nurse : 'Admitted · Nurse assignment pending']),
-          ...existing.map(b => [patientLabel(s, b.patient), b.ward, b.id, 'Existing stay', 'Admitted'])
-        ].slice(0, 5)} />
-    </Panel>
   </>;
 }
 
@@ -112,6 +108,12 @@ function Registration({ s, update, openQueue }) {
       report('Enter a name and a contact number with 7 to 15 digits.');
       return;
     }
+    const email = data.email.trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      report('Enter a valid email address for Patient Portal activation.');
+      return;
+    }
+    if (email) details.email = email;
     if (duplicate(s.patients, details)) {
       report('Possible duplicate. Review the matching records before continuing.');
       select('');
@@ -121,8 +123,15 @@ function Registration({ s, update, openQueue }) {
     }
     const id = patient?.temporary ? patient.id : nextId(s.patients);
     try { await update(state => {
-      if (duplicate(state.patients, details) || (!patient?.temporary && state.patients.some(p=>p.id===id))) return state;
-      if (patient?.temporary && !state.patients.some(p => p.id === id && p.temporary)) return state;
+      if (email && state.patients.some(p => p.id !== id && p.email?.trim().toLowerCase() === email)) {
+        throw new Error('That email is already registered to a patient.');
+      }
+      if (duplicate(state.patients, details) || (!patient?.temporary && state.patients.some(p => p.id === id))) {
+        throw new Error('The patient list changed. Search again before registering.');
+      }
+      if (patient?.temporary && !state.patients.some(p => p.id === id && p.temporary)) {
+        throw new Error('The temporary record changed. Search for it again.');
+      }
       const patients = patient?.temporary
         ? state.patients.map(p => p.id === id ? { ...p, ...details, temporary: false } : p)
         : [...state.patients, { id, ...details }];
@@ -203,6 +212,9 @@ function Registration({ s, update, openQueue }) {
         <select name="gender"><option>Unspecified</option><option>Female</option><option>Male</option><option>Other</option></select>
       </Field>
       <Field label="Contact phone"><input name="phone" type="tel" required maxLength={24} /></Field>
+      <Field label="Email for Patient Portal activation (optional)">
+        <input name="email" type="email" autoComplete="email" maxLength={254} />
+      </Field>
       <button>{patient ? 'Complete identification' : 'Register patient'}</button>
     </form>}
     {!patient && <div className="notice">
@@ -307,6 +319,6 @@ export function Reception({ s, update, staffId }) {
     case 'assigned-beds':
       return <AssignedBeds s={s} staffId={staffId} />;
     default:
-      return <Overview s={s} openQueue={openQueue} />;
+      return <Overview s={s} />;
   }
 }

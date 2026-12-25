@@ -4,21 +4,26 @@ Reception, Head Nurse, Nurse, Doctor, Pharmacy and Patient use local Firebase Au
 
 ## Daily startup and shutdown
 
-The launcher uses Firebase CLI 15.0.0 and project `demo-nexcare3`. It checks ports 9099, 8080 and 4400 before starting, imports the latest working export and gives each shutdown a new destination. It refuses an incomplete latest export. The launcher never clears previous folders.
+Use the saved-data launcher below for project `demo-nexcare3`. It uses Firebase CLI 15.0.0, checks Auth (9099), Firestore (8080), the hub (4400) and Emulator UI (4000), imports the latest working export and gives each shutdown a new destination. Do not run a raw `firebase emulators:start` command. It can start an empty session without automatic saving.
 
-Use PowerShell from the repository root. Install dependencies with `npm ci` before first use.
-
-Terminal 1
+PowerShell terminal 1:
 ```
 npm run firebase:start
 ```
-After the emulator is ready, terminal 2:
+Wait for **NexCare ready** after the Firebase banner. **NexCare already running** means a verified backend is available and the command did not launch another copy. If the frontend is already running, use its existing tab. Otherwise open terminal 2.
 ```
 npm run dev
 ```
-Open http://127.0.0.1:5173/ and use the prefilled local credentials for Reception and Head Nurse. Use **All portals** to sign out between roles.
+Open http://127.0.0.1:5173/ and select **Get Started**. Use the prefilled local credentials for Reception and Head Nurse. Use **All portals** to sign out between roles.
 
-Only on a brand-new setup showing **NEW fictional baseline**, run `npm run firebase:seed` once in terminal 2 before starting Vite. Seeding cannot recover earlier unsaved records.
+Only for a new installation with no working data or snapshots, explicitly run `npm run firebase:new` instead of `npm run firebase:start`. This starts an empty local suite and provisions the fictional accounts once. Do not seed during a normal restart. If an export is incomplete, preserve it and choose a known-good snapshot below.
+
+### If sign-in fails
+
+- **Unavailable** means the local services have not answered. Check terminal 1 and wait for the NexCare readiness message. Start the saved-data launcher if it is stopped.
+- **Empty, incomplete or incompatible** means the local checks could not verify a matching project and demo records. If a session contains edits, snapshot it before stopping. If the snapshot command refuses the session, keep it running until its data can be backed up from the owning project. Stop only a verified conflicting session using Ctrl+C in its terminal. Keep the configured ports.
+- **Wrong portal** means authentication succeeded but the role did not match. Choose the correct portal. **Check your demo email and password** means authentication failed. Doctor A uses `doctor-a@nexcare.example` with `nexcare-dr-a`. Reception's password is different.
+- The development server checks Firebase at startup and again at sign-in. After upgrading from an older Vite process, restart Vite once with `npm run dev` to enable the new checks. The endpoint returns only readiness status. Standalone static builds do not run this development middleware.
 
 Stop Vite in terminal 2. In terminal 1 press **Ctrl+C once**. Wait for **Export complete** and shutdown to finish. Windows may report an interrupted process even after a successful export. If needed, run `node scripts/firebase-data.mjs start` directly in PowerShell for the same startup without the outer npm process. Closing the window, pressing Ctrl+C twice or losing power can lose unsaved changes.
 
@@ -53,7 +58,35 @@ Pharmacist A uses `pharmacist-a@nexcare.example` and `nexcare-rx-a`. Pharmacist 
 | P-1001 · Sample Patient 01 | patient-a@nexcare.example | nexcare-pt-a |
 | P-1002 · Sample Patient 02 | patient-b@nexcare.example | nexcare-pt-b |
 
-When upgrading an older export, run `npm run firebase:seed` once after the persistent emulator starts. The trusted local script verifies the two sample registrations and links each account UID to its own patient ID. It does not enroll arbitrary patients. Login uses pre-provisioned passwords with no OTP or SMS.
+When upgrading an older export, run `npm run firebase:seed` once after the persistent emulator starts. The trusted local script verifies the two sample registrations and links each account UID to its own patient ID. It preserves the existing demo credentials. Patients can sign in with their hospital-issued ID or their existing account email.
+
+### First-time patient activation
+
+1. In Reception, register a fictional patient with a unique email address and note the hospital-issued patient ID. Patients without a recorded email can still be registered.
+2. Go to Patient sign-in, choose **Activate your account**, and enter the patient ID. A request always shows the same confirmation.
+3. In PowerShell, retrieve the pending link for the fictional address from the local Auth emulator. Replace the sample address below with the one used in Reception. Open the returned link in a browser with NexCare running.
+
+   ```powershell
+   $outbox = Invoke-RestMethod 'http://127.0.0.1:9099/emulator/v1/projects/demo-nexcare3/oobCodes'
+   $outbox.oobCodes | Where-Object { $_.email -eq 'fictional-patient@nexcare.example' -and $_.requestType -eq 'EMAIL_SIGNIN' } | Select-Object -ExpandProperty oobLink
+   ```
+
+4. Choose **Verify email**, set a password, and return to Patient sign-in. Links expire after 15 minutes and work once. The completion screen returns the patient to sign-in using the hospital-issued ID and chosen password.
+
+The emulator queues links locally without delivering email. The activation service runs with the existing local Vite server or local preview. It links only the verified Firebase account to the registered patient record.
+
+### Real email delivery test
+
+This opt-in developer test uses a separate Firebase Auth app and a separate local port. Regular NexCare and its emulator activation remain available on port 5173. The test uses `DEMO-EMAIL-01`, which is independent of demo patient records. It does not read or write either Firestore instance.
+
+Configure the ignored `.env.email-test.local` file with the test inbox and the Firebase Web SDK settings. The required names are `NEXCARE_EMAIL_TEST_INBOX`, `NEXCARE_EMAIL_TEST_API_KEY`, `NEXCARE_EMAIL_TEST_AUTH_DOMAIN`, `NEXCARE_EMAIL_TEST_PROJECT_ID`, and `NEXCARE_EMAIL_TEST_APP_ID`. The Firebase project must have Email/Password and Email link sign-in enabled, with `localhost` in Authorized Domains.
+
+1. Run `npm run email:test` from the repository root and open `http://localhost:5174/email-activation-test/`.
+2. Enter `DEMO-EMAIL-01` and click **Request activation link**. The result uses a generic message. Only the configured inbox is eligible, and another send is allowed after one minute.
+3. Open the link from that inbox on the same computer within 15 minutes. Keep the email-test terminal running, and re-enter the inbox address on the verification page.
+4. Set a test password. Firebase may create the cloud test user when the email link is verified. The test signs the user out after setting the password. This account cannot sign into the local portals.
+
+The actual send and link redemption are manual. Use an inbox reserved for this test. A production activation flow would need separate server-side patient eligibility and account mapping, authorization rules, auditing, and end-to-end validation.
 
 Only the current admission is shown. A treating doctor selects **Release readings** in Clinical records to share measurements without nursing notes. Issuing a prescription also releases it to the patient. The optional nurse schedule accepts up to three explicit future dates and times per order. The portal shows local times and the PDF uses UTC. Times are informational and do not confirm administration or trigger external notifications. Keep downloaded fictional PDFs private. They remain on disk after sign-out.
 
@@ -65,7 +98,7 @@ Only the current admission is shown. A treating doctor selects **Release reading
 4. In Head Nurse → Ward staffing, select the treating doctor named by the medical team and confirm the instruction. Repeat to record a change of doctor.
 5. In Nurse → Nursing records, choose an active assignment and save the readings. The emulator timestamps each entry at save time. Input limits are prototype data checks. The application does not interpret values or trigger clinical alerts.
 6. In Doctor → Clinical records, review the current stay and record notes. In Prescriptions, save a fictional draft. Its author can enter 1–100 whole units and select **Sign and issue** while still assigned. Signing records the authenticated account and server time. Older drafts outside the fictional catalog stay visible but cannot be issued.
-7. In Pharmacy → Prescription queue, verify the batch and quantity before dispensing. Each order can be filled once, in full, during the active admission. Stock, the pharmacy order and the doctor's chart update together. Test item X starts with zero stock. Repeating the seed preserves stock counts. Laboratory, medication administration and monitoring remain disconnected.
+7. In Pharmacy → Prescription queue, verify the batch and quantity before dispensing. Each order can be filled once, in full, during the active admission. Stock, the pharmacy order and the doctor's chart update together. Test item X starts with zero stock. Repeating the seed preserves stock counts. Laboratory, medication administration and live monitoring remain disconnected.
 8. Reassignment or release removes the previous clinician's access. After release, Head Nurse confirms ward readiness in Bed allocation before reuse.
 
 Assignment records and the limited patient admission view update atomically with placements. Observations and notes are append-only under `clinical/{patient}/admissions/{stayId}`. Only the current treating doctor can read notes and draft prescriptions. The current assigned nurse and treating doctor can read original observations. Patients can read only their own released measurements and issued or dispensed prescriptions for the active stay. Pharmacy reads orders in `pharmacyOrders` and stock in `inventory`. It can apply dispensing metadata without reading the chart.
@@ -73,3 +106,23 @@ Assignment records and the limited patient admission view update atomically with
 The original beds and admissions in `receptionData/demo` are historical snapshots. Inspect current `wardBeds`, `placements` and private `stays` at http://127.0.0.1:4000/firestore. Refresh preserves records. Shutting down the emulators without export clears their data.
 
 The Doctor Portal does not authorize these manual requests electronically. The prototype rules and demo credentials are for local testing only.
+
+## Nurse ward safety demo
+
+Start the saved-data emulator and frontend as described above. Recorded replay requires a separately supplied Python environment, detector source, and both model files. This repository includes the bridge. Use an authorized generated or staged recording. The bridge does not open a camera, upload footage, or run OCR.
+
+```powershell
+$detector = 'C:\path\to\detector'
+& "$detector\.venv\Scripts\python.exe" -B scripts/fall-alert-bridge.py --source demo-a --detector-dir $detector --video "C:\path\to\generated-test-clip.mp4"
+```
+
+Open the Nurse Portal as Nurse A and choose **Safety alerts**. `demo-a` maps to Ward A, `demo-b` to Ward B, and `demo-icu` to ICU. The overview shows the count among the latest 50 alerts for the signed-in nurse's ward. During replay, the page shows **Recorded replay active**. The replay status clears on exit or expires within 15 seconds if the process disconnects. An empty alert history has a separate message. Acknowledgment records that a nurse saw the alert.
+
+To try the same Firestore and dashboard path without running the model, send a synthetic event. Repeating the command with the same `$event` keeps one alert and preserves its acknowledgment. Replaying the same clip also deduplicates its detected episodes within that ward.
+
+```powershell
+$event = [guid]::NewGuid()
+python -B scripts/fall-alert-bridge.py --source demo-a --synthetic $event
+```
+
+The bridge writes directly to the loopback emulator. Firestore rules limit browser reads and acknowledgments to the authenticated nurse's roster ward. The test feed is for fictional data only.

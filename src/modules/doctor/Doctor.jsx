@@ -1,6 +1,7 @@
-import React from 'react';
-import {Field, Panel, Table} from '../../components.jsx';
+import React, {useContext} from 'react';
+import {Field, Panel, Table, SectionContext} from '../../components.jsx';
 import {History, PatientChart, RecordForm, VitalHistory} from '../ClinicalRecords.jsx';
+import {OverviewCard, OverviewLink} from '../OverviewCard.jsx';
 import {demoMedicines} from '../../demoMedicines.js';
 import {issuePrescription} from '../../prescriptions.js';
 
@@ -43,6 +44,27 @@ function prescription({medicine,instructions}) {
 }
 
 export function Doctor({profile,assigned}) {
+  const section = useContext(SectionContext);
+  if (section === 'overview') return <>
+    <OverviewCard title="Current treating assignments" sub={profile.name}
+      metrics={[["Assigned patients", assigned.length], ["Wards", new Set(assigned.map(a=>a.ward).filter(Boolean)).size]]}
+      message={!assigned.length && 'No patients are currently assigned to you.'}>
+      <OverviewLink role="doctor" page="assigned-patients">View assigned patients</OverviewLink>
+    </OverviewCard>
+    <div className="two">
+      <OverviewCard title="Clinical work" message={assigned.length
+        ? 'Review nurse observations, record notes, or manage prescriptions for your assigned patients.'
+        : 'Charts and prescriptions are available once you have an active assignment.'}>
+        <div className="overview-actions">
+          <OverviewLink role="doctor" page="clinical-records" primary>Open clinical records</OverviewLink>
+          <OverviewLink role="doctor" page="prescriptions">View prescriptions</OverviewLink>
+        </div>
+      </OverviewCard>
+      <OverviewCard title="Laboratory updates" message="No linked lab results. Laboratory records are disconnected.">
+        <OverviewLink role="doctor" page="lab-results">View lab results</OverviewLink>
+      </OverviewCard>
+    </div>
+  </>;
   return <>
     <Panel title="Assigned patients" sub={profile.name+' · '+profile.email+' · Current treating assignments only'}>
       <Table headers={['Patient','Hospital ID','Ward','Bed']}

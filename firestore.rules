@@ -6,6 +6,8 @@ rules_version = '2';
 // wardBeds/{bed} is the matching lock per physical bed. No client deletes.
 // nurseRoster/{authUid} is seed-only. nurseAssignments/{patient} is a minimal
 // view updated atomically with assignment, reassignment and release.
+// wardMonitoring/{ward} has a short recorded-replay lease. Its alerts subcollection
+// stores demo possible falls and acknowledgement only; the local producer creates them.
 service cloud.firestore {
   match /databases/{database}/documents {
     function role() {
@@ -32,6 +34,26 @@ service cloud.firestore {
     match /nurseRoster/{uid} {
       allow get: if head() || (request.auth != null && request.auth.uid == uid && nurse());
       allow list: if head();
+    }
+    match /wardMonitoring/{ward} {
+      function wardNurse() {
+        return nurse() && get(roster(request.auth.uid)).data.ward == ward;
+      }
+      allow get: if wardNurse();
+
+      match /alerts/{eventId} {
+        allow get: if wardNurse();
+        allow list: if wardNurse() && request.query.limit <= 50;
+
+        function validAcknowledgement(d) {
+          return d.keys().hasOnly(['kind','source','detectedAt','acknowledgedAt','acknowledgedBy'])
+            && d.kind == 'possible-fall' && d.source in ['synthetic','recorded']
+            && d.detectedAt is timestamp && resource.data.acknowledgedAt == null
+            && resource.data.acknowledgedBy == null && d.acknowledgedAt == request.time
+            && d.acknowledgedBy == request.auth.uid && only(['acknowledgedAt','acknowledgedBy']);
+        }
+        allow update: if wardNurse() && validAcknowledgement(request.resource.data);
+      }
     }
     match /nurseAssignments/{patient} {
       allow read: if nurse() && resource.data.nurseUid == request.auth.uid

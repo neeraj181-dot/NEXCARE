@@ -1,7 +1,8 @@
-import React, {useState} from 'react';
+import React, {useContext, useState} from 'react';
 import Allocation from './Allocation.jsx';
-import {Panel, Table, Notice} from '../../components.jsx';
+import {Panel, Table, Notice, SectionContext} from '../../components.jsx';
 import {Safety} from '../shared.jsx';
+import {OverviewCard, OverviewLink} from '../OverviewCard.jsx';
 import {assignStaff} from '../../placement.js';
 
 function Assignment({request, staffId, roster, role}) {
@@ -44,7 +45,45 @@ function WardStaffing({placement, staffId}) {
         <Assignment key={q.id + ':' + (q.doctorUid || '')} role="doctor" request={q} staffId={staffId} roster={placement.doctors} />])} />
   </Panel>;
 }
+function Overview({placement, alerts}) {
+  const {requests, beds} = placement;
+  const pending = requests.filter(q => ['waiting','verified','reserved'].includes(q.status));
+  const active = requests.filter(q => q.status === 'occupied');
+  return <>
+    <OverviewCard title="Bed placement"
+      metrics={[
+        ['Pending requests', pending.length],
+        ['Awaiting verification', pending.filter(q => q.status === 'waiting').length],
+        ['Reserved', pending.filter(q => q.status === 'reserved').length],
+        ['Ready beds', beds.filter(b => b.status === 'ready').length],
+      ]} message={!pending.length && 'No pending placement requests.'}>
+      <OverviewLink role="head-nurse" page="bed-allocation" primary>Open bed allocation</OverviewLink>
+    </OverviewCard>
+    <div className="two">
+      <OverviewCard title="Staffing needs" metrics={[
+        ['Active admissions', active.length],
+        ['Need a receiving nurse', active.filter(q => !q.nurseUid).length],
+        ['Need a treating doctor', active.filter(q => !q.doctorUid).length],
+      ]} message={!active.length && 'No confirmed admissions in the staffing queue.'}>
+        <OverviewLink role="head-nurse" page="ward-staffing">View ward staffing</OverviewLink>
+      </OverviewCard>
+      <OverviewCard title="Ward safety" sub="Monitoring disconnected"
+        metrics={[["Unacknowledged sample alerts", alerts.filter(a => !a.ack).length]]}>
+        <OverviewLink role="head-nurse" page="safety-alerts">View sample safety alerts</OverviewLink>
+      </OverviewCard>
+    </div>
+  </>;
+}
+
 export function HeadNurse({s,update,placement,staffId}) {
-  return <><Allocation placement={placement} staffId={staffId}/><Safety s={s} update={update}/>
-    <WardStaffing placement={placement} staffId={staffId} /></>;
+  const section = useContext(SectionContext);
+  const overview = section === 'overview';
+  return <>
+    {overview && <Overview placement={placement} alerts={s.alerts} />}
+    {/* Keep the bed review selection when returning from the overview. */}
+    <SectionContext.Provider value={overview ? null : section}>
+      <Allocation placement={placement} staffId={staffId}/><Safety s={s} update={update}/>
+      <WardStaffing placement={placement} staffId={staffId} />
+    </SectionContext.Provider>
+  </>;
 }

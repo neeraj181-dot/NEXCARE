@@ -33,7 +33,7 @@ function Review({ request, beds, save, busy, selectedBed, selectBed, staffId }) 
       </select>
     </Field>
     <label><span><input type="checkbox" style={{width:'auto'}} required /> I verified this placement against the clinical instruction.</span></label>
-    <button disabled={busy}>Verify placement</button>
+    <button type="submit" disabled={busy}>Verify placement</button>
   </form>;
 
   if (revising && request.status === 'verified') return <form className="notice" onSubmit={async e => {
@@ -52,7 +52,7 @@ function Review({ request, beds, save, busy, selectedBed, selectBed, staffId }) 
     </select></Field>
     <Field label="Reason for revised placement"><input name="reason" required maxLength={300}/></Field>
     <label><span><input type="checkbox" name="revisionVerified" required style={{width:'auto'}}/> I verified the updated clinical placement instruction.</span></label>
-    <div className="tabs"><button disabled={busy || (ward===request.ward && newRoom===request.room)}>Save revised placement</button>
+    <div className="placement-actions"><button disabled={busy || (ward===request.ward && newRoom===request.room)}>Save revised placement</button>
       <button type="button" className="outline" onClick={()=>setRevising(false)}>Keep current placement</button></div>
   </form>;
 
@@ -70,7 +70,7 @@ function Review({ request, beds, save, busy, selectedBed, selectBed, staffId }) 
         {available.map(b => <option key={b.id} value={b.id}>Room {b.room} · {b.id}</option>)}
       </select>
     </Field> : <Notice>No suitable ready bed. This request remains waiting.</Notice>}
-    <div className="tabs"><button disabled={busy || !available.some(b => b.id === selectedBed)}>Allocate bed and admit</button><button type="button" className="outline" disabled={busy} onClick={()=>{setWard(request.ward);setNewRoom(request.room||'');setRevising(true);selectBed('');}}>Change verified placement</button></div>
+    <div className="placement-actions"><button disabled={busy || !available.some(b => b.id === selectedBed)}>Allocate bed and admit</button><button type="button" className="outline" disabled={busy} onClick={()=>{setWard(request.ward);setNewRoom(request.room||'');setRevising(true);selectBed('');}}>Change verified placement</button></div>
   </form>;
 }
 
@@ -85,7 +85,7 @@ function CancelPending({request, staffId, save, busy}) {
     <h3>Cancel {request.patientName || request.patient}'s pending admission</h3>
     <p>This removes only the waiting request, not the patient's record. No bed will be changed.</p>
     <Field label="Cancellation reason"><input name="cancelReason" required maxLength={300}/></Field>
-    <div className="tabs"><button disabled={busy}>Confirm cancellation</button><button type="button" className="outline" onClick={()=>setConfirm(false)}>Keep request</button></div>
+    <div className="placement-actions"><button disabled={busy}>Confirm cancellation</button><button type="button" className="outline" onClick={()=>setConfirm(false)}>Keep request</button></div>
   </form>;
 }
 export default function Allocation({ placement: { requests, beds }, staffId }) {
@@ -110,8 +110,10 @@ export default function Allocation({ placement: { requests, beds }, staffId }) {
         q.status === 'reserved' ? 'Bed reserved · '+q.bed : q.status === 'verified' ? 'Waiting for bed · '+q.ward : 'Awaiting verification',
         <button className="outline" onClick={() => { select(q.id); selectBed(''); report(''); }}>Review</button>])} />
     {error && <Notice>{error}</Notice>}
-    {current && <Review key={current.id} request={current} beds={beds} save={save} busy={busy} selectedBed={selectedBed} selectBed={selectBed} staffId={staffId} />}
-    {current && <CancelPending key={'cancel-' + current.id} request={current} staffId={staffId} save={save} busy={busy} />}
+    {current && <div className="placement-review">
+      <Review key={current.id} request={current} beds={beds} save={save} busy={busy} selectedBed={selectedBed} selectBed={selectBed} staffId={staffId} />
+      <CancelPending key={'cancel-' + current.id} request={current} staffId={staffId} save={save} busy={busy} />
+    </div>}
     <BedMap beds={beds} request={current} selectedBed={selectedBed} selectBed={selectBed} busy={busy} save={save} />
   </Panel>;
 }
