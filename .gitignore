@@ -12,3 +12,6 @@ auth_export/
 firebase-export-metadata.json
 *serviceAccount*.json
 *.pem
+
+/.firebase-local/
+/firebase-export-*/

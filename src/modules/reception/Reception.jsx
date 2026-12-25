@@ -2,13 +2,13 @@ import React, { useContext, useState } from 'react';
 import { Panel, Table, Tag, Field, Notice, SectionContext } from '../../components.jsx';
 import { uid, field, patientName } from '../shared.jsx';
 
-import { sendRequest, changePlacement, recordHandover } from '../../placement.js';
+import { sendRequest, changePlacement } from '../../placement.js';
 
 function allocationLabel(s, order) {
   const request = order.request;
   if (request?.status !== 'reserved') return 'Waiting for bed';
   const bed = s.beds.find(b => b.id === request.bed);
-  return bed ? 'Bed reserved · ' + bed.ward + ' · Room ' + bed.room + ' · ' + bed.id : 'Refreshing reservation';
+  return bed ? 'Bed reserved (awaiting Head Nurse confirmation) · ' + bed.ward + ' · Room ' + bed.room + ' · ' + bed.id : 'Refreshing reservation';
 }
 
 function locationLabel(order) {
@@ -17,7 +17,7 @@ function locationLabel(order) {
 }
 
 function pending(state) {
-  return (state.admissions || []).filter(a => !a.bed);
+  return (state.admissions || []).filter(a => !a.bed && !a.cancelled);
 }
 
 function occupiedBy(state, patient) {
@@ -67,7 +67,7 @@ function Overview({ s, openQueue }) {
       <div><span>Available beds</span><strong>{beds.filter(b => b.status === 'ready').length}</strong></div>
       <div><span>Occupied beds</span><strong>{occupied.length}</strong></div>
     </div>
-    <Panel title="Pending admissions" sub="Head Nurse allocation and Reception confirmation">
+    <Panel title="Pending admissions" sub="Head Nurse verifies placement and completes admission">
       <Table headers={['Patient', 'Type', 'Status', 'Admission time', 'Action']}
         empty="No admissions awaiting a bed."
         rows={waiting.map(a => [patientLabel(s, a.patient), a.type, allocationLabel(s, a), a.time.replace('T', ' '),
@@ -78,7 +78,7 @@ function Overview({ s, openQueue }) {
       <Table headers={['Patient', 'Location', 'Bed', 'Admission time', 'Status']}
         rows={[
           ...recent.map(a => [patientLabel(s, a.patient), locationLabel(a), a.bed, a.time.replace('T', ' '),
-            a.released ? 'Bed released' : a.handover ? 'Handover recorded' : 'Admitted · Handover pending']),
+            a.released ? 'Bed released' : a.request?.nurse ? 'Nurse assigned: ' + a.request.nurse : 'Admitted · Nurse assignment pending']),
           ...existing.map(b => [patientLabel(s, b.patient), b.ward, b.id, 'Existing stay', 'Admitted'])
         ].slice(0, 5)} />
     </Panel>
@@ -231,84 +231,34 @@ function Registration({ s, update, openQueue }) {
   </Panel>;
 }
 
-function Admissions({ s, selected, select, staffId }) {
-  const [message, report] = useState('');
-  const [receipt, setReceipt] = useState('');
+function Admissions({ s, selected, select }) {
   const waiting = pending(s);
   const order = waiting.find(a => a.patient === selected) || waiting[0];
-  const confirmed = s.admissions.find(a => a.id === receipt && a.bed && !a.released);
-  const assigned = confirmed && occupiedBy(s, confirmed.patient);
-
-  async function confirm() {
-    try {
-      await changePlacement(order.request, 'occupied');
-      setReceipt(order.id);
-      report('');
-    } catch (error) { report(error.message); }
-  }
-
-  return <Panel title="Admissions" sub="Step 3 · Confirm admission after Head Nurse reserves a bed.">
-    {message && <Notice>{message}</Notice>}
-    {assigned && <>
-      <Notice>Patient admitted to {assigned.id} · {patientLabel(s, confirmed.patient)} · {assigned.ward} · Room {assigned.room}</Notice>
-      <Handover key={confirmed.id} order={confirmed} bed={assigned} staffId={staffId} />
-    </>}
+  const admitted = s.admissions.filter(a => a.bed && !a.released);
+  return <Panel title="Admissions" sub="Track the request. Head Nurse allocates a verified bed and confirms admission.">
     {order ? <>
       <Field label="Pending admission">
-        <select value={order.patient} onChange={e => { select(e.target.value); setReceipt(''); report(''); }}>
+        <select value={order.patient} onChange={e => select(e.target.value)}>
           {waiting.map(a => <option key={a.id} value={a.patient}>{patientLabel(s, a.patient)} · {a.type}</option>)}
         </select>
       </Field>
       <Notice>{allocationLabel(s, order)}</Notice>
       <p>{order.type} · {order.time.replace('T',' ')} · Manual clinical authorization</p>
       <p>{order.reference || [order.doctor, order.instruction].filter(Boolean).join(' · ')}</p>
-      {order.request?.status === 'reserved' && <button onClick={confirm}>Confirm admission</button>}
+      <p className="empty">No further confirmation is required from Reception.</p>
     </> : <p className="empty">No pending admissions.</p>}
+    <h3>Confirmed admissions</h3>
+    <Table headers={['Patient','Ward / room','Bed','Nurse assignment']} empty="No confirmed admissions."
+      rows={admitted.map(a=>[patientLabel(s,a.patient),locationLabel(a),a.bed,a.request?.nurse || 'Awaiting Head Nurse assignment'])}/>
+    <h3>Cancelled requests</h3><Table headers={['Patient','Type','Reason']} rows={s.admissions.filter(a=>a.cancelled).map(a=>[patientLabel(s,a.patient),a.type,a.cancellationReason])}/>
   </Panel>;
 }
 
-function Handover({ order, bed, staffId }) {
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const handover = order.handover;
-
-  async function record(event) {
-    event.preventDefault();
-    const data = field(event);
-    const entry = {
-      nurse: data.nurse.trim(), time: data.time, note: data.note.trim(),
-      recordedBy: staffId, recordedAt: new Date().toISOString()
-    };
-    if (!entry.nurse || entry.time > localTime()) {
-      setError('Enter the receiving nurse and the time the handover took place.');
-      return;
-    }
-    setSaving(true);
-    try {
-      await recordHandover(order, entry);
-    } catch (err) {
-      setError(err.message || 'Could not save the handover.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (handover) return <Notice>
-    Ward handover recorded · {handover.nurse} · {handover.time.replace('T', ' ')}
-    {handover.note && <p>{handover.note}</p>}
-  </Notice>;
-
-  return <form onSubmit={record}>
-    <h3>Ward nursing handover</h3>
-    <p className="empty">Record the completed handover here. Contact the ward team separately.</p>
-    {error && <Notice>{error}</Notice>}
-    <Field label="Receiving nurse"><input name="nurse" required maxLength={80} placeholder={bed.nurse} /></Field>
-    <Field label="Handover date and time"><input name="time" type="datetime-local" required defaultValue={localTime()} /></Field>
-    <Field label="Handover note (optional)"><textarea name="note" rows={2} maxLength={500} /></Field>
-    <button disabled={saving}>Record handover</button>
-  </form>;
+function NurseAssignmentStatus({ order }) {
+  const nurse = order.request?.nurse;
+  return <Notice>{nurse ? 'Assigned nurse (Head Nurse): ' + nurse :
+    'Admission confirmed. Notify the ward team separately; Head Nurse assigns the receiving nurse.'}</Notice>;
 }
-
 function AssignedBeds({ s, staffId }) {
   const [selected, select] = useState('');
   const [message, report] = useState('');
@@ -323,20 +273,20 @@ function AssignedBeds({ s, staffId }) {
     } catch (error) { report(error.message); }
   }
 
-  return <Panel title="Assigned beds" sub="Record handovers and release beds after patients leave.">
+  return <Panel title="Assigned beds" sub="View the Head Nurse assignment and release beds after patients leave.">
     {message && <Notice>{message}</Notice>}
     {assigned && <div key={order.id}>
       <strong>{patientLabel(s, order.patient)} · {assigned.ward} · Room {assigned.room} · {assigned.id}</strong>
       <p>{order.type} · {order.time.replace('T', ' ')}</p>
       <p>{order.reference || [order.doctor, order.instruction].filter(Boolean).join(' · ')}</p>
-      <Handover order={order} bed={assigned} staffId={staffId} />
+      <NurseAssignmentStatus order={order} />
       <button className="outline" onClick={release}>Release bed</button>
     </div>}
     <Table headers={['Bed','Ward','Room','Status','Patient','Action']}
       rows={s.beds.map(b => {
         const stay = s.admissions.find(a => a.bed === b.id && a.patient === b.patient && !a.released);
         return [b.id,b.ward,b.room,<Tag>{b.status}</Tag>,b.patient ? patientLabel(s,b.patient) : '—',
-          stay ? <button className="outline" onClick={() => { select(stay.id); report(''); }}>Ward handover</button> : '—'];
+          stay ? <button className="outline" onClick={() => { select(stay.id); report(''); }}>View admission</button> : '—'];
       })} />
   </Panel>;
 }

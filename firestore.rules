@@ -4,6 +4,8 @@ rules_version = '2';
 // stays/{id} stores private authorization, admission and handover records.
 // placements/{patient} is the single active placement lock per hospital ID.
 // wardBeds/{bed} is the matching lock per physical bed. No client deletes.
+// nurseRoster/{authUid} is seed-only. nurseAssignments/{patient} is a minimal
+// view updated atomically with assignment, reassignment and release.
 service cloud.firestore {
   match /databases/{database}/documents {
     function role() {
@@ -15,10 +17,236 @@ service cloud.firestore {
     function placement(p) { return /databases/$(database)/documents/placements/$(p); }
     function bedPath(b) { return /databases/$(database)/documents/wardBeds/$(b); }
     function stay(id) { return /databases/$(database)/documents/stays/$(id); }
+    function roster(uid) { return /databases/$(database)/documents/nurseRoster/$(uid); }
+    function assignment(p) { return /databases/$(database)/documents/nurseAssignments/$(p); }
+    function nurse() {
+      return request.auth != null && role() == 'nurse'
+        && get(roster(request.auth.uid)).data.uid == request.auth.uid
+        && get(roster(request.auth.uid)).data.email == request.auth.token.email;
+    }
     function only(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function validId(id) { return id is string && id.matches('^[a-zA-Z0-9_-]{1,80}$'); }
     match /staff/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /nurseRoster/{uid} {
+      allow get: if head() || (request.auth != null && request.auth.uid == uid && nurse());
+      allow list: if head();
+    }
+    match /nurseAssignments/{patient} {
+      allow read: if nurse() && resource.data.nurseUid == request.auth.uid
+        && resource.data.status == 'occupied'
+        && resource.data.ward == get(roster(request.auth.uid)).data.ward;
+      function validAssignment(d) {
+        let q = getAfter(placement(patient)).data;
+        return d.keys().hasOnly(['patient','patientName','ward','bed','nurseUid','stayId','status'])
+          && d.patient == patient && d.stayId == q.id && d.status == 'occupied'
+          && q.status == 'occupied' && q.nurseAssignedAt == request.time
+          && q.nurseAssignedBy == request.auth.uid && q.nurseUid == d.nurseUid
+          && q.patientName == d.patientName && q.ward == d.ward && q.bed == d.bed;
+      }
+      function closeAssignment(d) {
+        let q = getAfter(placement(patient)).data;
+        return only(['status']) && resource.data.status == 'occupied' && d.status == 'released'
+          && q.status == 'released' && q.id == d.stayId && q.nurseUid == d.nurseUid;
+      }
+      allow create: if head() && validAssignment(request.resource.data);
+      allow update: if (head() && validAssignment(request.resource.data))
+        || (reception() && closeAssignment(request.resource.data));
+    }
+    function doctorProfile(uid) { return /databases/$(database)/documents/doctorRoster/$(uid); }
+    function doctorAssignment(p) { return /databases/$(database)/documents/doctorAssignments/$(p); }
+    function doctor() {
+      return request.auth != null && role() == 'doctor'
+        && get(doctorProfile(request.auth.uid)).data.uid == request.auth.uid
+        && get(doctorProfile(request.auth.uid)).data.email == request.auth.token.email;
+    }
+    match /doctorRoster/{uid} {
+      allow get: if head() || (doctor() && request.auth.uid == uid);
+      allow list: if head();
+    }
+    match /doctorAssignments/{patient} {
+      allow read: if doctor() && resource.data.doctorUid == request.auth.uid
+        && resource.data.status == 'occupied';
+      function matchesAdmission(d) {
+        let q = getAfter(placement(patient)).data;
+        return d.keys().hasOnly(['patient','patientName','ward','bed','doctorUid','stayId','status'])
+          && d.patient == patient && d.stayId == q.id && d.status == 'occupied'
+          && q.status == 'occupied' && q.doctorAssignedAt == request.time
+          && q.doctorAssignedBy == request.auth.uid && q.doctorUid == d.doctorUid
+          && q.patientName == d.patientName && q.ward == d.ward && q.bed == d.bed;
+      }
+      function closed(d) {
+        let q = getAfter(placement(patient)).data;
+        return only(['status']) && resource.data.status == 'occupied' && d.status == 'released'
+          && q.status == 'released' && q.id == d.stayId && q.doctorUid == d.doctorUid;
+      }
+      allow create: if head() && matchesAdmission(request.resource.data);
+      allow update: if (head() && matchesAdmission(request.resource.data))
+        || (reception() && closed(request.resource.data));
+    }
+    function pharmacistProfile() {
+      return /databases/$(database)/documents/pharmacyRoster/$(request.auth.uid);
+    }
+    function pharmacist() {
+      return request.auth != null && role() == 'pharmacy'
+        && get(pharmacistProfile()).data.uid == request.auth.uid
+        && get(pharmacistProfile()).data.email == request.auth.token.email;
+    }
+    match /pharmacyRoster/{uid} {
+      allow get: if pharmacist() && uid == request.auth.uid;
+    }
+    function orderPath(id) { return /databases/$(database)/documents/pharmacyOrders/$(id); }
+    function stockPath(batch) { return /databases/$(database)/documents/inventory/$(batch); }
+    function rxPath(o) {
+      return /databases/$(database)/documents/clinical/$(o.patient)/admissions/$(o.stayId)/prescriptions/$(o.id);
+    }
+    function sameIssue(o,r) {
+      return o.patient == r.patient && o.stayId == r.stayId && o.medicine == r.medicine
+        && o.instructions == r.instructions && o.quantity == r.quantity && o.batch == r.batch
+        && o.issuedBy == r.authorUid && o.issuer == r.authorName
+        && o.issuedAt == request.time && r.issuedAt == request.time && r.status == 'Issued';
+    }
+    function sameDispense(o,r) {
+      return o.status == 'Dispensed' && r.status == 'Dispensed'
+        && o.dispensedAt == request.time && r.dispensedAt == request.time
+        && o.dispensedBy == request.auth.uid && r.dispensedBy == request.auth.uid
+        && o.pharmacist == get(pharmacistProfile()).data.name && r.pharmacist == o.pharmacist;
+    }
+    match /pharmacyOrders/{id} {
+      allow read: if pharmacist();
+      allow create: if doctor() && validIssue(request.resource.data);
+      function validIssue(o) {
+        return o.keys().hasOnly(['id','patient','stayId','medicine','instructions','quantity','batch',
+            'issuedBy','issuer','issuedAt','status'])
+          && o.id == id && o.status == 'Issued' && o.issuedBy == request.auth.uid
+          && get(rxPath(o)).data.status == 'Draft' && sameIssue(o,getAfter(rxPath(o)).data);
+      }
+      function validFill(o) {
+        let q = get(placement(o.patient)).data;
+        let stock = get(stockPath(o.batch)).data;
+        let next = getAfter(stockPath(o.batch)).data;
+        return resource.data.status == 'Issued' && only(['status','dispensedAt','dispensedBy','pharmacist'])
+          && q.id == o.stayId && q.status == 'occupied'
+          && stock.name == o.medicine && stock.expiresAt > request.time.toMillis()
+          && next.lastOrder == id && next.quantity == stock.quantity - o.quantity && next.quantity >= 0
+          && sameDispense(o,getAfter(rxPath(o)).data);
+      }
+      allow update: if pharmacist() && validFill(request.resource.data);
+    }
+    match /inventory/{batch} {
+      allow read: if pharmacist();
+      function validDebit(d) {
+        let path = orderPath(d.lastOrder);
+        let o = getAfter(path).data;
+        return only(['quantity','lastOrder']) && d.quantity is int && d.quantity >= 0
+          && get(path).data.status == 'Issued' && o.status == 'Dispensed'
+          && o.batch == batch && o.dispensedAt == request.time
+          && d.quantity == resource.data.quantity - o.quantity;
+      }
+      allow update: if pharmacist() && validDebit(request.resource.data);
+    }
+    function owns(p) {
+      return request.auth != null && role() == 'patient'
+        && get(/databases/$(database)/documents/patientRoster/$(request.auth.uid)).data.patient == p
+        && get(/databases/$(database)/documents/patientRoster/$(request.auth.uid)).data.email == request.auth.token.email;
+    }
+    match /patientRoster/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid && owns(resource.data.patient);
+    }
+    function patientView(p) { return /databases/$(database)/documents/patientAdmissions/$(p); }
+    function matchesView(p,q) {
+      let v = getAfter(patientView(p)).data;
+      return v.keys().hasOnly(['stayId','ward','bed','doctor','status'])
+        && v.status == 'occupied' && v.stayId == q.id && v.ward == q.ward && v.bed == q.bed
+        && v.doctor == q.get('doctor','');
+    }
+    match /patientAdmissions/{patient} {
+      allow get: if owns(patient);
+      allow create, update: if (head() && getAfter(placement(patient)).data.status == 'occupied'
+          && matchesView(patient,getAfter(placement(patient)).data))
+        || (reception() && getAfter(placement(patient)).data.status == 'released'
+          && request.resource.data == {'status':'released'});
+    }
+    match /clinical/{patient}/admissions/{stayId} {
+      function current() {
+        let q = get(placement(patient)).data;
+        return q.status == 'occupied' && q.id == stayId && q.patient == patient;
+      }
+      function assigned() {
+        let q = get(placement(patient)).data;
+        return nurse() && current() && q.nurseUid == request.auth.uid
+          && q.ward == get(roster(request.auth.uid)).data.ward;
+      }
+      function linked(d) {
+        return d.patient == patient && d.stayId == stayId
+          && d.authorUid == request.auth.uid && d.recordedAt == request.time;
+      }
+      function integer(v, max) { return v is int && v >= 0 && v <= max; }
+      function validVitals(d) {
+        return d.keys().hasOnly(['patient','stayId','authorUid','authorName','recordedAt',
+          'temperatureC','pulseBpm','breathsPerMin','systolic','diastolic','spo2','notes'])
+          && linked(d) && d.authorName == get(roster(request.auth.uid)).data.name
+          && d.temperatureC is number && d.temperatureC >= 10 && d.temperatureC <= 50
+          && integer(d.pulseBpm,400) && integer(d.breathsPerMin,200)
+          && integer(d.systolic,400) && integer(d.diastolic,300) && d.systolic >= d.diastolic
+          && integer(d.spo2,100) && d.notes is string && d.notes.size() <= 500;
+      }
+      function treating() {
+        return doctor() && current() && get(placement(patient)).data.doctorUid == request.auth.uid;
+      }
+      function authored(d) {
+        return treating() && linked(d) && d.authorName == get(doctorProfile(request.auth.uid)).data.name;
+      }
+      function text(v, max) { return v is string && v.size() <= max && v.matches('(?s).*[^\\s].*'); }
+      match /notes/{id} {
+        allow read: if treating();
+        allow create: if authored(request.resource.data)
+          && request.resource.data.keys().hasOnly(['patient','stayId','authorUid','authorName','recordedAt','note'])
+          && text(request.resource.data.note,1200);
+      }
+      match /prescriptions/{id} {
+        function validTimes(t) {
+          return t is list && t.size() <= 3
+            && (t.size() < 1 || (t[0] is timestamp && t[0] >= request.time))
+            && (t.size() < 2 || (t[1] is timestamp && t[1] > t[0]))
+            && (t.size() < 3 || (t[2] is timestamp && t[2] > t[1]));
+        }
+        function issue(d) {
+          return resource.data.status == 'Draft' && resource.data.authorUid == request.auth.uid
+            && only(['status','quantity','batch','issuedAt','scheduledTimes']) && validId(id) && validId(d.batch)
+            && validTimes(d.get('scheduledTimes',[]))
+            && d.quantity is int && d.quantity > 0 && d.quantity <= 100
+            && get(stockPath(d.batch)).data.name == d.medicine
+            && !exists(orderPath(id)) && sameIssue(getAfter(orderPath(id)).data,d);
+        }
+        function fill(d) {
+          let o = getAfter(orderPath(id)).data;
+          return resource.data.status == 'Issued' && only(['status','dispensedAt','dispensedBy','pharmacist'])
+            && o.patient == patient && o.stayId == stayId && sameDispense(o,d);
+        }
+        allow update: if (treating() && issue(request.resource.data)) || (pharmacist() && fill(request.resource.data));
+        allow read: if treating() || (owns(patient) && current() && resource.data.status in ['Issued','Dispensed']);
+        allow create: if authored(request.resource.data)
+          && request.resource.data.keys().hasOnly(['patient','stayId','authorUid','authorName','recordedAt','medicine','instructions','status'])
+          && text(request.resource.data.medicine,100) && text(request.resource.data.instructions,300)
+          && request.resource.data.status == 'Draft';
+      }
+      match /releasedObservations/{id} {
+        allow read: if treating() || (owns(patient) && current());
+        function exactReadings(d) {
+          let r = get(/databases/$(database)/documents/clinical/$(patient)/admissions/$(stayId)/observations/$(id)).data;
+          return d.keys().hasOnly(['recordedAt','temperatureC','pulseBpm','breathsPerMin','systolic','diastolic','spo2','releasedAt','releasedBy'])
+            && d.releasedAt == request.time && d.releasedBy == request.auth.uid
+            && d.recordedAt == r.recordedAt && d.temperatureC == r.temperatureC && d.pulseBpm == r.pulseBpm
+            && d.breathsPerMin == r.breathsPerMin && d.systolic == r.systolic && d.diastolic == r.diastolic && d.spo2 == r.spo2;
+        }
+        allow create: if treating() && exactReadings(request.resource.data);
+      }
+      match /observations/{id} {
+        allow read: if assigned() || treating();
+        allow create: if assigned() && validVitals(request.resource.data);
+      }
     }
     match /receptionData/demo {
       allow get: if reception();
@@ -37,29 +265,44 @@ service cloud.firestore {
           && d.type in ['Routine','Emergency'] && d.time is string && d.time.size() == 16
           && q.status == 'waiting' && q.id == id && q.type == d.type && q.time == d.time;
       }
-      function validHandover(h) {
-        return h.keys().hasOnly(['nurse','time','note','recordedBy','recordedAt'])
-          && h.recordedBy == request.auth.uid && h.nurse is string && h.nurse.size() > 0
-          && h.nurse.size() <= 80 && h.time is string && h.note is string && h.note.size() <= 500
-          && h.recordedAt is string;
-      }
-      function validChange(d) {
+      // Head Nurse can write only placement confirmation fields, never read private stay records.
+      function validAdmission(d) {
+        let prior = get(placement(d.patient)).data;
         let q = getAfter(placement(d.patient)).data;
-        return q.id == id && !resource.data.get('released',false) && (
-          (q.status == 'occupied' && q.bed == d.bed && (
-            (only(['bed','ward','assignedRoom','confirmedAt']) && !('bed' in resource.data)
-              && d.confirmedAt == request.time && d.ward == q.ward
-              && d.assignedRoom == getAfter(bedPath(q.bed)).data.room)
-            || (only(['handover']) && !('handover' in resource.data) && validHandover(d.handover))))
-          || (q.status == 'released' && only(['released']) && d.released == true));
+        let b = getAfter(bedPath(q.bed)).data;
+        return prior.id == id && prior.status in ['verified','reserved']
+          && q.id == id && q.status == 'occupied' && q.bed == d.bed
+          && !resource.data.get('released',false) && resource.data.get('bed','') == ''
+          && resource.data.get('authorized',false) == true
+          && only(['bed','ward','assignedRoom','confirmedAt'])
+          && d.confirmedAt == request.time && d.ward == q.ward
+          && d.assignedRoom == b.room && b.status == 'occupied' && b.patient == d.patient;
+      }
+      function validCancel(d) {
+        let prior = get(placement(d.patient)).data;
+        let q = getAfter(placement(d.patient)).data;
+        return prior.id == id && prior.status in ['waiting','verified'] && prior.bed == ''
+          && q.id == id && q.status == 'cancelled' && q.bed == ''
+          && only(['cancelled','cancelledBy','cancelledAt','cancellationReason'])
+          && !resource.data.get('cancelled',false) && d.cancelled == true
+          && d.cancelledBy == request.auth.uid && d.cancelledAt == request.time
+          && d.cancellationReason is string && d.cancellationReason.size() > 0 && d.cancellationReason.size() <= 300
+          && q.cancellationReason == d.cancellationReason;
+      }
+      function validRelease(d) {
+        let q = getAfter(placement(d.patient)).data;
+        return q.id == id && q.status == 'released' && !resource.data.get('released',false)
+          && only(['released']) && d.released == true;
       }
       allow create: if reception() && validNew(request.resource.data);
-      allow update: if reception() && validChange(request.resource.data);
+      allow update: if (head() && (validAdmission(request.resource.data) || validCancel(request.resource.data))) ||
+        (reception() && validRelease(request.resource.data));
     }
     match /placements/{patient} {
       allow read: if staff();
       function validRequest(d) {
-        return d.keys().hasOnly(['id','patient','type','time','status','ward','room','bed'])
+        return d.keys().hasOnly(['id','patient','patientName','type','time','status','ward','room','bed'])
+          && d.patientName is string && d.patientName.size() > 0 && d.patientName.size() <= 80
           && d.patient == patient && validId(d.id) && d.status == 'waiting'
           && d.ward == '' && d.room == '' && d.bed == ''
           && !exists(stay(d.id)) && getAfter(stay(d.id)).data.patient == patient;
@@ -70,38 +313,95 @@ service cloud.firestore {
           && d.room is string && d.room.size() <= 64
           && (old.ward == '' || d.ward == old.ward) && (old.room == '' || d.room == old.room);
       }
-      function reserved(old,d) {
-        let b = getAfter(bedPath(d.bed)).data;
-        return old.status == 'verified' && d.status == 'reserved' && only(['status','bed'])
-          && validId(d.bed) && get(bedPath(d.bed)).data.status == 'ready'
-          && b.status == 'reserved' && b.patient == patient
-          && b.ward == old.ward && (old.room == '' || old.room == b.room);
+      // A verified but unallocated admission can be revised after a new clinical instruction.
+      // The old and new placement, reason and authenticated actor are retained for review.
+      function validRevision(old,d) {
+        return old.status == 'verified' && old.bed == '' && d.status == 'verified'
+          && only(['ward','room','previousWard','previousRoom','placementRevisionReason','placementRevisedBy','placementRevisedAt'])
+          && d.ward in ['Ward A','Ward B','ICU'] && d.room is string && d.room.size() <= 64
+          && (d.ward != old.ward || d.room != old.room)
+          && d.previousWard == old.ward && d.previousRoom == old.room
+          && d.placementRevisionReason is string && d.placementRevisionReason.size() > 0 && d.placementRevisionReason.size() <= 300
+          && d.placementRevisedBy == request.auth.uid && d.placementRevisedAt == request.time;
       }
-      function finalize(old,d) {
+      // Atomic direct admission, with support for an existing legacy reservation.
+      function admitted(old,d) {
+        let priorBed = get(bedPath(d.bed)).data;
+        let b = getAfter(bedPath(d.bed)).data;
+        let record = getAfter(stay(old.id)).data;
+        return d.status == 'occupied' && only(['status','bed']) && validId(d.bed)
+          && ((old.status == 'verified' && priorBed.status == 'ready' && priorBed.patient == '')
+            || (old.status == 'reserved' && old.bed == d.bed && priorBed.status == 'reserved' && priorBed.patient == patient))
+          && b.status == 'occupied' && b.patient == patient && b.ward == old.ward
+          && (old.room == '' || old.room == b.room)
+          && record.patient == patient && record.bed == d.bed && record.confirmedAt == request.time
+          && matchesView(patient,d);
+      }
+      // Optional post-admission assignment fields are owned by Head Nurse.
+      // Demo ward roster is trusted and not editable by clients.
+      function validNurseAssignment(old,d) {
+        let b = get(bedPath(old.bed)).data;
+        let n = get(roster(d.nurseUid)).data;
+        let a = getAfter(assignment(patient)).data;
+        return old.status == 'occupied' && d.status == 'occupied'
+          && only(['nurse','nurseUid','nurseAssignedBy','nurseAssignedAt'])
+          && n.uid == d.nurseUid && n.ward == old.ward && n.name == d.nurse
+          && get(/databases/$(database)/documents/staff/$(d.nurseUid)).data.role == 'nurse'
+          && a.stayId == old.id && a.nurseUid == d.nurseUid && a.status == 'occupied'
+          && d.nurseAssignedBy == request.auth.uid
+          && d.nurseAssignedAt == request.time
+          && b.status == 'occupied' && b.patient == patient && b.ward == old.ward;
+      }
+      function validDoctorAssignment(old,d) {
+        let b = get(bedPath(old.bed)).data;
+        let profile = get(doctorProfile(d.doctorUid)).data;
+        let a = getAfter(doctorAssignment(patient)).data;
+        return d.status == 'occupied' && only(['doctorUid','doctor','doctorAssignedBy','doctorAssignedAt','instructionConfirmed'])
+          && d.instructionConfirmed == true && d.doctorAssignedBy == request.auth.uid
+          && d.doctorAssignedAt == request.time && profile.uid == d.doctorUid && profile.name == d.doctor
+          && get(/databases/$(database)/documents/staff/$(d.doctorUid)).data.role == 'doctor'
+          && a.status == 'occupied' && a.stayId == old.id && a.doctorUid == d.doctorUid
+          && matchesView(patient,d)
+          && b.status == 'occupied' && b.patient == patient && b.ward == old.ward;
+      }
+      function cancelled(old,d) {
+        let record = getAfter(stay(old.id)).data;
+        return old.status in ['waiting','verified'] && old.bed == '' && d.bed == ''
+          && d.status == 'cancelled' && only(['status','cancelledBy','cancelledAt','cancellationReason'])
+          && d.cancelledBy == request.auth.uid && d.cancelledAt == request.time
+          && d.cancellationReason is string && d.cancellationReason.size() > 0 && d.cancellationReason.size() <= 300
+          && record.cancelled == true && record.cancelledBy == request.auth.uid
+          && record.cancelledAt == request.time && record.cancellationReason == d.cancellationReason;
+      }
+      function released(old,d) {
         let b = getAfter(bedPath(old.bed)).data;
         let record = getAfter(stay(old.id)).data;
-        return only(['status']) && record.patient == patient && record.bed == old.bed &&
-          ((old.status == 'reserved' && d.status == 'occupied' && b.status == 'occupied'
-            && b.patient == patient && record.confirmedAt == request.time)
-          || (old.status == 'occupied' && d.status == 'released' && b.status == 'cleaning'
-            && b.patient == '' && record.released == true));
+        return only(['status']) && record.patient == patient && record.bed == old.bed
+          && old.status == 'occupied' && d.status == 'released' && b.status == 'cleaning'
+          && b.patient == '' && record.released == true
+          && getAfter(patientView(patient)).data.status == 'released'
+          && (!('nurseUid' in old) || getAfter(assignment(patient)).data.status == 'released')
+          && (!('doctorUid' in old) || getAfter(doctorAssignment(patient)).data.status == 'released');
       }
       allow create: if reception() && validRequest(request.resource.data);
       allow update: if (head() && (verified(resource.data,request.resource.data)
-          || reserved(resource.data,request.resource.data)))
-        || (reception() && ((resource.data.status == 'released' && validRequest(request.resource.data))
-          || finalize(resource.data,request.resource.data)));
+          || validRevision(resource.data,request.resource.data) || admitted(resource.data,request.resource.data)
+          || (resource.data.status == 'occupied' && (
+            (only(['doctorUid','doctor','doctorAssignedBy','doctorAssignedAt','instructionConfirmed']) && validDoctorAssignment(resource.data,request.resource.data))
+            || validNurseAssignment(resource.data,request.resource.data)))
+          || cancelled(resource.data,request.resource.data)))
+        || (reception() && ((resource.data.status in ['released','cancelled'] && validRequest(request.resource.data))
+          || released(resource.data,request.resource.data)));
     }
     match /wardBeds/{bed} {
       allow read: if staff();
       function validChange(old,d) {
         return only(['patient','status']) && (
-          (head() && old.status == 'ready' && old.patient == '' && d.status == 'reserved'
-            && d.patient.matches('^P-[0-9]+$') && getAfter(placement(d.patient)).data.bed == bed
-            && getAfter(placement(d.patient)).data.status == 'reserved')
-          || (reception() && old.status == 'reserved' && d.status == 'occupied' && d.patient == old.patient
-            && getAfter(placement(old.patient)).data.status == 'occupied'
-            && getAfter(placement(old.patient)).data.bed == bed)
+          (head() && d.status == 'occupied' && d.patient.matches('^P-[0-9]+$')
+            && ((old.status == 'ready' && old.patient == '' && get(placement(d.patient)).data.status == 'verified')
+                || (old.status == 'reserved' && d.patient == old.patient && get(placement(d.patient)).data.status == 'reserved'))
+            && getAfter(placement(d.patient)).data.bed == bed
+            && getAfter(placement(d.patient)).data.status == 'occupied')
           || (reception() && old.status == 'occupied' && d.status == 'cleaning' && d.patient == ''
             && getAfter(placement(old.patient)).data.status == 'released'
             && getAfter(placement(old.patient)).data.bed == bed)

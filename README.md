@@ -2,9 +2,9 @@
 
 ## NexCare  · Current local prototype
 
-Reception and Head Nurse use local Firebase Authentication and Firestore. Reception records manual clinical authorization and sends a bed request. Head Nurse verifies the placement instruction and reserves a ready bed. Reception confirms the admission and records the ward handover.
+Six portals share local Firebase Authentication and Firestore. Reception records a manual admission instruction. Head Nurse verifies placement, admits the patient to a ready bed and records nurse and treating doctor assignments. Nurses record vital signs. Doctors release measurements, add notes and issue fictional prescriptions. Pharmacy dispenses against inventory. Patients can review their own released records, download prescription PDFs and see scheduled nurse administration times.
 
-The other six portals use fictional sample data. AI fall detection, camera feeds and live notifications are disconnected in this version. This milestone runs locally with no cloud deployment. The earlier project description below documents the broader project and previous setup.
+Laboratory and Administrator remain previews. This local academic prototype has no live detector, camera, OTP, external notifications or cloud deployment. Use fictional records only. The original project overview below describes broader goals and an earlier setup. No cloud configuration is needed here.
 
 ### Run locally
 
@@ -12,7 +12,7 @@ Use Node.js 22, npm and Java 21. From the repository root, install dependencies 
 
 ```sh
 npm ci
-npx -y firebase-tools@15.0.0 emulators:start --only auth,firestore --project demo-nexcare3
+npm run firebase:start
 ```
 
 Once the emulators are ready, open a second terminal in the repository root.
@@ -22,7 +22,7 @@ npm run firebase:seed
 npm run dev
 ```
 
-Open [NexCare](http://127.0.0.1:5173/) and use the prefilled demo sign-ins. Use fictional records only. See the [local handoff guide](FIREBASE-LOCAL.md) for the two-role walkthrough.
+Open [NexCare](http://127.0.0.1:5173/) and follow the [local guide](FIREBASE-LOCAL.md) for demo accounts, workflows and snapshots. Press Ctrl+C once and wait for the emulator export before closing the terminal.
 
 ---
 
