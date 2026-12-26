@@ -4,6 +4,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, doc, getDoc, getDocFromServer, onSnapshot, query, runTransaction, where } from 'firebase/firestore';
 import { auth, db, receptionRef, staffRef, cloudMode, cloudProvisioned, cloudBlocked } from './firebase-local.js';
 import { Shell, SectionContext } from './components.jsx';
+import {PortalNotifications} from './PortalNotifications.jsx';
 import { Reception, HeadNurse, Nurse, Doctor, Pharmacy, Patient } from './Portals.jsx';
 import SignIn from './SignIn.jsx';
 
@@ -124,9 +125,9 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
     : clinician ? data.profile?.uid === user.uid && data.assigned
     : data.beds && data.requests && (reception ? data.private && data.stays : data.roster && data.doctors);
   return <SectionContext.Provider value={section}>
-    <Shell role={role} section={section} firebase cloud={cloudMode} onSignOut={() => {if(role.id==='pharmacy')clearPharmacySession(user.uid);return signOut(auth);}}>
+    <Shell role={role} section={section} firebase cloud={cloudMode} notifications={loaded&&!error?<PortalNotifications key={user.uid+":"+role.id} uid={user.uid} role={role.id} data={data}/>:null} onSignOut={() => {if(role.id==='pharmacy')clearPharmacySession(user.uid);return signOut(auth);}}>
       {error ? <p role="alert" className="notice">{error}</p>
-        : !loaded ? <p role="status">{cloudMode ? 'Connecting to cloud Firestore…' : 'Connecting to local Firestore...'}</p>
+        : !loaded ? <p role="status">{cloudMode ? 'Connecting to cloud Firestore.' : 'Connecting to local Firestore...'}</p>
         : role.id === 'nurse' ? <Nurse profile={data.profile} assigned={data.assigned} />
         : role.id === 'doctor' ? <Doctor profile={data.profile} assigned={data.assigned} />
         : role.id === 'pharmacy' ? <Pharmacy {...data} />
