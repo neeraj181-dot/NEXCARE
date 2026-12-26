@@ -6,6 +6,8 @@ import {OverviewLink} from '../OverviewAction.jsx';
 import {summaryRef} from '../../discharge.js';
 import {PrescriptionSheet, groupPrescriptions} from '../PrescriptionSheet.jsx';
 import {PatientHandwrittenSheets} from '../HandwrittenPrescription.jsx';
+import {HomeReminders,PatientDischargeProgress} from './HomeReminders.jsx';
+import {DischargeMedicines,DischargeProgress} from '../DischargePlan.jsx';
 
 const currentRx=['Issued','Dispensed'];
 const chart=(patient,stayId,kind)=>collection(db,'clinical',patient,'admissions',stayId,kind);
@@ -14,7 +16,7 @@ const local=t=>t.toDate().toLocaleString();
 function Download({profile,stayId,rows}){
   const [message,set]=useState('');
   async function download(){
-    set('Preparing…');
+    set('Preparing.');
     try{
       const {savePrescriptionSheet}=await import('./prescriptionPdf.js');
       const results=await Promise.all(rows.map(rx=>getDocFromServer(doc(chart(profile.patient,stayId,'prescriptions'),rx.id))));
@@ -26,7 +28,7 @@ function Download({profile,stayId,rows}){
       set('');
     }catch{set('Download unavailable. Check access and connection.');}
   }
-  return <><button className="outline" onClick={download} disabled={message==='Preparing…'}>Download PDF</button>
+  return <><button className="outline" onClick={download} disabled={message==='Preparing.'}>Download PDF</button>
     {message && <Notice>{message}</Notice>}</>;
 }
 
@@ -37,18 +39,18 @@ function OverviewRecords({stayId,orders,readings,error,upcoming}){
   return <div className="two">
     <Panel title="Latest released updates">
       <p className="empty">{latestReading
-        ? <>Vital signs recorded {local(latestReading.recordedAt)} · BP {latestReading.systolic}/{latestReading.diastolic} mmHg</>
-        : unavailable || (stayId && !readings?'Loading observations…':'No observations released for this admission.')}</p>
+        ? <>Vital signs recorded {local(latestReading.recordedAt)} � BP {latestReading.systolic}/{latestReading.diastolic} mmHg</>
+        : unavailable || (stayId && !readings?'Loading observations.':'No observations released for this admission.')}</p>
       <OverviewLink role="patient" page="my-observations">View observations</OverviewLink>
       <p className="empty">{latestOrder
-        ? <>{latestOrder.medicine} · {latestOrder.status} · Issued {local(latestOrder.issuedAt)}</>
-        : unavailable || (stayId && !orders?'Loading prescriptions…':'No prescriptions issued for this admission.')}</p>
+        ? <>{latestOrder.medicine} � {latestOrder.status} � Issued {local(latestOrder.issuedAt)}</>
+        : unavailable || (stayId && !orders?'Loading prescriptions.':'No prescriptions issued for this admission.')}</p>
       <OverviewLink role="patient" page="my-prescriptions">View prescriptions</OverviewLink>
     </Panel>
-    <Panel title="Upcoming medicine reminders" sub="Scheduled nurse administration">
+    <Panel title="Upcoming medicine reminders" sub={stayId?"Scheduled nurse administration":"After discharge"}>
       {upcoming.length>0?<ul>{upcoming.slice(0,3).map(({o,t})=>
-        <li key={o.id+'-'+t.toMillis()}><strong>{o.medicine}</strong> · {local(t)}</li>)}</ul>
-        : <p className="empty">{unavailable || (stayId && !orders?'Loading reminders…':'No upcoming medicine reminders.')}</p>}
+        <li key={o.id+'-'+t.toMillis()}><strong>{o.medicine}</strong> � {local(t)}</li>)}</ul>
+        : <p className="empty">{unavailable || (stayId && !orders?'Loading reminders.':stayId?'No upcoming medicine reminders.':'Open reminders to set personal reminders from your latest discharge plan.')}</p>}
       <OverviewLink role="patient" page="medicine-reminders">View medicine reminders</OverviewLink>
     </Panel>
   </div>;
@@ -78,7 +80,7 @@ function Records({profile,stayId,overview,archived=false}){
     error={error} upcoming={error?[]:times.filter(x=>x.t?.toMillis()>=now)}/>;
   if(error) return <Notice>Records unavailable. Check your current admission and connection.</Notice>;
   const next=times.find(x=>x.t?.toMillis()>=now);
-  const observations=<Table headers={['Recorded','Temp (°C)','Pulse (bpm)','Breaths/min','BP (mmHg)','SpO₂ (%)']}
+  const observations=<Table headers={['Recorded','Temp (�C)','Pulse (bpm)','Breaths/min','BP (mmHg)','SpO2 (%)']}
     empty="No observations released for this admission."
     rows={(readings||[]).map(r=>[local(r.recordedAt),r.temperatureC,r.pulseBpm,r.breathsPerMin,r.systolic+'/'+r.diastolic,r.spo2])}/>;
   const prescriptions=orders?.length ? <div className="rx-sheets">
@@ -92,14 +94,14 @@ function Records({profile,stayId,overview,archived=false}){
       {observations}
     </Panel>
     <Panel title="My lab results"><p className="empty">Laboratory results are not connected.</p></Panel>
-    <Panel title="My prescriptions" sub="Fictional records · Current admission">
+    <Panel title="My prescriptions" sub="Fictional records � Current admission">
       <PatientHandwrittenSheets profile={profile} stayId={stayId}/>{prescriptions}
     </Panel>
-    <Panel title="Medicine reminders" sub={'Nurse administration · '+Intl.DateTimeFormat().resolvedOptions().timeZone}>
-      <Notice>For information only. Your nurse administers medicines. Do not take them yourself. No SMS or push alerts.</Notice>
+    <Panel title="Medicine reminders" sub={(stayId?'Nurse administration':'Personal reminders after discharge')+' | '+Intl.DateTimeFormat().resolvedOptions().timeZone}>
+      {stayId?<><Notice>For information only. Your nurse administers medicines. Do not take them yourself. No SMS or push alerts.</Notice>
       <Table headers={['Medicine','Scheduled time','Reminder']} empty="No schedule recorded."
-        rows={times.map(x=>[x.o.medicine,x.t?local(x.t):'No schedule recorded',!x.t?'—':
-          x===next?<Tag>Next scheduled</Tag>:x.t.toMillis()<now?'Time passed · administration unconfirmed':'Upcoming'])}/>
+        rows={times.map(x=>[x.o.medicine,x.t?local(x.t):'No schedule recorded',!x.t?'-':
+          x===next?<Tag>Next scheduled</Tag>:x.t.toMillis()<now?'Time passed � administration unconfirmed':'Upcoming'])}/></>:<HomeReminders profile={profile}/>}
     </Panel>
   </>;
 }
@@ -112,7 +114,7 @@ function DischargeSummary({profile,stay}){
     if(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setSummary(snap.data() ?? null);
   },()=>setSummary(null)),[profile.patient,stay.id]);
   async function download(){
-    report('Preparing…');
+    report('Preparing.');
     try{
       const fresh=(await getDocFromServer(ref)).data();
       if(auth.currentUser?.uid!==profile.uid || fresh?.patient!==profile.patient || fresh.stayId!==stay.id) throw Error();
@@ -121,13 +123,15 @@ function DischargeSummary({profile,stay}){
       report('');
     } catch {report('Discharge PDF unavailable. Check your connection and access.');}
   }
-  if(summary===undefined) return <p role="status">Loading discharge summary…</p>;
+  if(summary===undefined) return <p role="status">Loading discharge summary.</p>;
   if(!summary) return <Notice>No released discharge summary is available.</Notice>;
   return <>
-    <p className="empty">Fictional discharge · {local(stay.dischargedAt)} · {summary.doctor}</p>
+    <p className="empty">Fictional discharge � {local(stay.dischargedAt)} � {summary.doctor}</p>
+    <DischargeProgress status="discharged"/>
     <h3>Discharge summary</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{summary.summary}</p>
+    <DischargeMedicines medications={summary.medications}/>
     <h3>Follow-up instructions</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{summary.followUp}</p>
-    <button className="outline" onClick={download} disabled={message==='Preparing…'}>Download discharge PDF</button>
+    <button className="outline" onClick={download} disabled={message==='Preparing.'}>Download discharge PDF</button>
     {message && <Notice>{message}</Notice>}
   </>;
 }
@@ -142,11 +146,11 @@ function DischargeHistory({profile}){
   },()=>fail(true)),[profile.patient]);
   const stay=history?.find(row=>row.id===selected) ?? history?.[0];
   return <Panel title="Discharge history" sub="Released records from completed admissions">
-    {error ? <Notice>Discharge history unavailable.</Notice> : !history ? <p role="status">Loading discharge history…</p>
+    {error ? <Notice>Discharge history unavailable.</Notice> : !history ? <p role="status">Loading discharge history.</p>
       : !stay ? <p className="empty">No completed discharge summaries.</p> : <>
         <label>Discharged admission
           <select value={stay.id} onChange={e=>select(e.target.value)}>
-            {history.map(row=><option key={row.id} value={row.id}>{local(row.dischargedAt)} · {row.id}</option>)}
+            {history.map(row=><option key={row.id} value={row.id}>{local(row.dischargedAt)} � {row.id}</option>)}
           </select>
         </label>
         <DischargeSummary key={stay.id} profile={profile} stay={stay}/>
@@ -166,9 +170,9 @@ export function Patient({profile}){
   },()=>fail(true)),[profile.patient]);
   if(section==='discharge-history') return <DischargeHistory profile={profile}/>;
   if(error) return <Notice>Unable to access this admission.</Notice>;
-  if(stay===undefined) return <p role="status">Checking your admission…</p>;
+  if(stay===undefined) return <p role="status">Checking your admission.</p>;
   return <>
-    <Panel title="My admission" sub={profile.name+' · '+profile.patient}>
+    <Panel title="My admission" sub={profile.name+' � '+profile.patient}>
       {overview?<>
         {stay?<div className="status-strip">
           <span>Status <b>Admitted</b></span>
@@ -176,6 +180,7 @@ export function Patient({profile}){
           <span>Bed <b>{stay.bed || 'Not recorded'}</b></span>
           <span>Treating doctor <b>{stay.doctor || 'Not assigned'}</b></span>
         </div>:<p className="empty">No active admission. Completed stays appear in Discharge history.</p>}
+        {stay&&<PatientDischargeProgress profile={profile} stay={stay}/>}
         <OverviewLink role="patient" page="my-admission" primary>View admission</OverviewLink>
         <OverviewLink role="patient" page="discharge-history" icon="history">View discharge history</OverviewLink>
       </>:<Table headers={['Status','Ward','Bed','Treating doctor']} empty="No active admission."

@@ -3,6 +3,7 @@ import {Bell,Check,ChevronRight,X,AlertTriangle,ArrowUpRight,Clock3} from 'lucid
 import {collection,doc,limit,onSnapshot,orderBy,query,where} from 'firebase/firestore';
 import {db} from './firebase-local.js';
 import './portal-notifications.css';
+import {useHomeReminders,nextOccurrence,recentOccurrence} from './home-reminders.js';
 
 const ts=t=>typeof t?.toMillis==='function'?t.toMillis():0;
 const labelDate=t=>t?new Date(t).toLocaleString():'';
@@ -56,7 +57,7 @@ function usePatientFeed(role,profile){
   return {admission:admission?.patient===patient?admission:null,orders:chart.stayId===stayId?chart.orders:[],sheets:chart.stayId===stayId?chart.sheets:[],dispensing,ready,error:admission?.error||chart.error};
 }
 
-export function buildPortalNotifications(role,data,feed,patientFeed,now){
+export function buildPortalNotifications(role,data,feed,patientFeed,now,homeFeed){
   const list=[];const link=page=>'#/'+role+'/'+page;
   if(role==='reception'){
     for(const r of data.requests||[])if(['occupied','released','cancelled','verified','reserved'].includes(r.status)){
@@ -78,6 +79,14 @@ export function buildPortalNotifications(role,data,feed,patientFeed,now){
     for(const r of feed.rows||[])if(r.status==='Needs review')list.push(item('handwritten-'+r.id,'New prescription to review',nameOf(r),link('overview'),ts(r.signedAt)));
     for(const r of data.orders||[])if(r.status==='Issued')list.push(item('order-'+r.id,'Medication order awaiting dispensing',nameOf(r)+' � '+r.medicine,link('overview'),ts(r.issuedAt)));
   }else if(role==='patient'){
+    if(homeFeed?.ready&&!homeFeed.error){
+      for(const r of homeFeed.rows){
+        const med=homeFeed.meds?.[r.medicineIndex];if(!med)continue;
+        const due=recentOccurrence(r,now),next=nextOccurrence(r,now);
+        if(due)list.push(item('home-due-'+r.id+'-'+due,'Home medicine reminder',med.name+' - Check your doctor-approved instructions',link('medicine-reminders'),due));
+        else if(next)list.push(item('home-reminder-'+r.id+'-'+next,'Upcoming home medicine reminder',med.name+' - '+labelDate(next),link('medicine-reminders'),next));
+      }
+    }
     for(const s of patientFeed.sheets||[]){
       list.push(item('patient-sheet-'+s.id,'Prescription available','Signed by '+s.authorName,link('my-prescriptions'),ts(s.recordedAt)));
       for(const d of patientFeed.dispensing?.[s.id]||[])list.push(item('dispensing-'+s.id+'-'+d.id+'-'+d.given+'-'+ts(d.recordedAt),'Pharmacy update',d.medicine+' � '+d.given+' of '+d.prescribed+' units given',link('my-prescriptions'),ts(d.recordedAt)));
@@ -115,11 +124,12 @@ function NotificationToasts({toasts,dismiss,onRead}){
 export function PortalNotifications({role,data,uid}){
   const feed=useRoleFeed(role,data.profile);
   const patientFeed=usePatientFeed(role,data.profile);
+  const homeFeed=useHomeReminders(data.profile,role==='patient'&&patientFeed.ready&&!patientFeed.admission?.stayId&&!patientFeed.error);
   const [open,setOpen]=useState(false),[seen,setSeen]=useState(()=>new Set()),[now,setNow]=useState(Date.now),wrap=useRef(null);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(timer);},[]);
   useEffect(()=>{if(!open)return;function outside(e){if(!wrap.current?.contains(e.target))setOpen(false);}function escape(e){if(e.key==='Escape')setOpen(false);}document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);}},[open]);
-  const notices=buildPortalNotifications(role,data,feed,patientFeed,now);
-  const liveReady=role==='patient'?patientFeed.ready:role==='nurse'||role==='pharmacy'?feed.ready:true;
+  const notices=buildPortalNotifications(role,data,feed,patientFeed,now,homeFeed);
+  const liveReady=role==='patient'?patientFeed.ready&&(patientFeed.admission?.stayId||homeFeed.ready||homeFeed.error||patientFeed.error):role==='nurse'||role==='pharmacy'?feed.ready:true;
   const {toasts,dismiss,dismissAll}=useNotificationToasts(notices,liveReady);
   const unread=notices.filter(n=>!seen.has(n.id)).length;
   function mark(id){setSeen(old=>new Set([...old,id]));}

@@ -3,7 +3,7 @@ import {auth} from '../../firebase-local.js';
 
 export async function saveDischargePdf(profile,stay,record){
   const pdf=await PDFDocument.create();
-  pdf.setTitle('NexCare · Fictional discharge summary');
+  pdf.setTitle('NexCare � Fictional discharge summary');
   const canvas=document.createElement('canvas');
   canvas.width=1190; canvas.height=1684;
   const ctx=canvas.getContext('2d');
@@ -18,9 +18,9 @@ export async function saveDischargePdf(profile,stay,record){
   function header(){
     ctx.fillStyle='#fff';ctx.fillRect(0,0,595,842);
     y=55;
-    line('NexCare · Discharge summary',22,true);
-    line('FICTIONAL DEMO · NOT VALID FOR CLINICAL USE',11,true);
-    line(profile.name+' · '+record.patient);
+    line('NexCare � Discharge summary',22,true);
+    line('FICTIONAL DEMO � NOT VALID FOR CLINICAL USE',11,true);
+    line(profile.name+' � '+record.patient);
     line('Discharged '+stay.dischargedAt.toDate().toISOString());
     y+=12;
   }
@@ -44,9 +44,14 @@ export async function saveDischargePdf(profile,stay,record){
     }
   }
   header();
-  await paragraph('Admission '+stay.id+' · Authorized by '+record.doctor);
+  await paragraph('Admission '+stay.id+' � Authorized by '+record.doctor);
   y+=10;line('Discharge summary',15,true);
   await paragraph(record.summary);
+  if(y>735){await page();header();}
+  y+=10;line('Doctor-approved home medicines',15,true);
+  if(record.medications===undefined)await paragraph('Separate home medication list not recorded.');
+  else if(!record.medications.length)await paragraph('No home medicines prescribed in this discharge plan.');
+  else for(const m of record.medications){await paragraph(m.name+' | Dose / route: '+m.dose+' | Timing: '+m.timing+' | Duration: '+m.duration+' | '+(m.instructions||''));}
   if(y>735){await page();header();}
   y+=10;line('Follow-up instructions',15,true);
   await paragraph(record.followUp);

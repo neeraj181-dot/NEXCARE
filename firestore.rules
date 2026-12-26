@@ -303,13 +303,35 @@ service cloud.firestore {
           && only(['status','dischargedBy','dischargedAt']) && d.status == 'discharged'
           && d.dischargedBy == request.auth.uid && d.dischargedAt == request.time;
       }
-      allow get: if staff() || participant();
+      allow get: if staff() || participant() || (owns(patient) && (activeStay(get(placement(patient)).data,id) || exists(patientHistory(patient,id))));
       allow create: if authorization(request.resource.data);
       allow update: if ready(request.resource.data) || finish(request.resource.data);
     }
     match /patientDischarges/{patient}/stays/{id} {
       allow read: if owns(patient);
       allow create: if head() && finalized(patient,id) && request.resource.data == {'dischargedAt':request.time};
+    }
+    // Personal patient-authored reminder preferences, separate from the immutable clinician summary.
+    // Each reminder points to a medicine in the patient's own released discharge summary.
+    match /patientReminders/{patient}/stays/{id}/items/{rid} {
+      function eligible() {
+        return owns(patient) && exists(patientHistory(patient,id))
+          && get(patientView(patient)).data.status == 'released';
+      }
+      function validReminder(d) {
+        let s = get(summary(patient,id)).data;
+        return d.keys().hasOnly(['medicineIndex','startAt','endAt','repeat','createdAt'])
+          && d.medicineIndex is int && d.medicineIndex >= 0
+          && s.medications is list && d.medicineIndex < s.medications.size()
+          && d.startAt is timestamp && d.startAt >= request.time
+          && d.endAt is timestamp && d.endAt >= d.startAt
+          && d.endAt <= d.startAt + duration.value(365,'d')
+          && d.repeat in ['once','daily'] && (d.repeat != 'once' || d.endAt == d.startAt)
+          && d.createdAt == request.time;
+      }
+      allow read: if owns(patient) && exists(patientHistory(patient,id));
+      allow create: if eligible() && validReminder(request.resource.data);
+      allow delete: if owns(patient) && exists(patientHistory(patient,id));
     }
     match /pharmacyClosures/{patient}/stays/{id} {
       allow get: if pharmacist();
@@ -364,13 +386,25 @@ service cloud.firestore {
       }
       function text(v, max) { return v is string && v.size() <= max && v.matches('(?s).*[^\\s].*'); }
       match /discharge/summary {
+        function validMedicine(m) {
+          return m is map && m.keys().hasOnly(['name','dose','timing','duration','instructions'])
+            && text(m.name,80) && text(m.dose,80) && text(m.timing,120)
+            && text(m.duration,80) && m.instructions is string && m.instructions.size() <= 200;
+        }
+        function validMedications(m) {
+          return m is list && m.size() <= 8
+            && (m.size() < 1 || validMedicine(m[0])) && (m.size() < 2 || validMedicine(m[1]))
+            && (m.size() < 3 || validMedicine(m[2])) && (m.size() < 4 || validMedicine(m[3]))
+            && (m.size() < 5 || validMedicine(m[4])) && (m.size() < 6 || validMedicine(m[5]))
+            && (m.size() < 7 || validMedicine(m[6])) && (m.size() < 8 || validMedicine(m[7]));
+        }
         function validSummary(d) {
           let f = getAfter(discharge(patient,stayId)).data;
-          return d.keys().hasOnly(['patient','stayId','authorizedBy','authorizedAt','doctor','summary','followUp'])
+          return d.keys().hasOnly(['patient','stayId','authorizedBy','authorizedAt','doctor','summary','followUp','medications'])
             && d.patient == patient && d.stayId == stayId && d.authorizedBy == request.auth.uid
             && d.authorizedAt == request.time && f.authorizedBy == request.auth.uid && f.authorizedAt == request.time
             && d.doctor == get(doctorProfile(request.auth.uid)).data.name
-            && text(d.summary,1200) && text(d.followUp,1000);
+            && text(d.summary,1200) && text(d.followUp,1000) && validMedications(d.medications);
         }
         allow create: if treating() && validSummary(request.resource.data);
         allow get: if treating() || assigned() || (owns(patient) && exists(patientHistory(patient,stayId)));

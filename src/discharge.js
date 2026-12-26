@@ -9,13 +9,13 @@ export const checklist = [
   ['handover','Departure arrangements and clinician instructions reviewed'],
 ];
 
-export function authorizeDischarge({patient,stayId}, profile, summary, followUp) {
+export function authorizeDischarge({patient,stayId}, profile, summary, followUp, medications) {
   return runTransaction(db, async tx => {
     const ref=dischargeRef(patient,stayId);
     if ((await tx.get(ref)).exists()) throw Error('Discharge has already been authorized.');
     const authorization={patient,stayId,authorizedBy:profile.uid,authorizedAt:serverTimestamp()};
     tx.set(ref,{...authorization,status:'authorized'});
-    tx.set(summaryRef(patient,stayId),{...authorization,doctor:profile.name,summary:summary.trim(),followUp:followUp.trim()});
+    tx.set(summaryRef(patient,stayId),{...authorization,doctor:profile.name,summary:summary.trim(),followUp:followUp.trim(),medications});
   });
 }
 
