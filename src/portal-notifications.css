@@ -3,13 +3,5 @@
 
 .nc-toast-stack{overflow-x:hidden;overflow-y:auto}.frame .nc-toast button.nc-toast-close{background:transparent;color:var(--muted);border:1px solid var(--line);box-shadow:none}
 
-/* Keep notification history scrollable without the heavy system scrollbar. */
-.notification-list,.nc-toast-stack{scrollbar-width:thin;scrollbar-color:#eab308 transparent;overscroll-behavior:contain}
+.notification-list,.nc-toast-stack{overscroll-behavior:contain}
 .notification-list{overflow-x:hidden;overflow-y:auto;padding-right:4px;scrollbar-gutter:stable}
-.notification-list::-webkit-scrollbar,.nc-toast-stack::-webkit-scrollbar{width:4px;height:0}
-.notification-list::-webkit-scrollbar-track,.nc-toast-stack::-webkit-scrollbar-track{background:transparent}
-.notification-list::-webkit-scrollbar-thumb,.nc-toast-stack::-webkit-scrollbar-thumb{background:#eab308;border-radius:1px}
-.notification-list::-webkit-scrollbar-thumb:hover,.nc-toast-stack::-webkit-scrollbar-thumb:hover{background:#facc15}
-.notification-list::-webkit-scrollbar-button,.nc-toast-stack::-webkit-scrollbar-button{display:none}
-
-@supports selector(::-webkit-scrollbar){.notification-list,.nc-toast-stack{scrollbar-width:auto;scrollbar-color:auto}}
