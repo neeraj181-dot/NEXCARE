@@ -1,0 +1,88 @@
+import React,{useEffect,useState} from 'react';
+import {onSnapshot} from 'firebase/firestore';
+import {Field,Notice,Panel} from '../components.jsx';
+import {authorizeDischarge,checklist,confirmNursingReadiness,dischargeRef,finalizeDischarge,summaryRef} from '../discharge.js';
+import {PatientChart} from './ClinicalRecords.jsx';
+
+function useProgress(patient,stayId) {
+  const [progress,setProgress]=useState();
+  const [error,setError]=useState(false);
+  useEffect(()=>onSnapshot(dischargeRef(patient,stayId),{includeMetadataChanges:true},snap=>{
+    if(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setProgress(snap.data() ?? null);
+  },()=>setError(true)),[patient,stayId]);
+  return {progress,error};
+}
+
+export function DischargeStatus({patient,stayId}) {
+  const {progress,error}=useProgress(patient,stayId);
+  return error?'Status unavailable':progress===undefined?'Checking discharge status…':
+    ({authorized:'Awaiting nursing readiness',ready:'Nursing readiness recorded',discharged:'Discharged'}[progress?.status] ?? 'No discharge authorization');
+}
+
+function AuthorizedInstructions({patient,stayId}) {
+  const [record,setRecord]=useState();
+  useEffect(()=>onSnapshot(summaryRef(patient,stayId),{includeMetadataChanges:true},snap=>{
+    if(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setRecord(snap.data() ?? null);
+  },()=>setRecord(null)),[patient,stayId]);
+  if(record===undefined) return <p role="status">Loading authorized instructions…</p>;
+  if(!record) return <Notice>Authorized instructions unavailable.</Notice>;
+  return <details>
+    <summary>Read the clinician’s discharge instructions</summary>
+    <h3>Discharge summary</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{record.summary}</p>
+    <h3>Follow-up instructions</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{record.followUp}</p>
+  </details>;
+}
+
+function Review({admission,profile,role}) {
+  const {progress,error}=useProgress(admission.patient,admission.stayId);
+  const [busy,setBusy]=useState(false);
+  const [message,report]=useState('');
+  async function save(event) {
+    event.preventDefault();
+    if(busy) return;
+    const data=new FormData(event.currentTarget);
+    setBusy(true);report('');
+    try {
+      if(role==='doctor'){
+        if(!data.get('summary').trim() || !data.get('followUp').trim()) throw Error('Enter both clinician-written sections.');
+        await authorizeDischarge(admission,profile,data.get('summary'),data.get('followUp'));
+      } else if(role==='nurse'){
+        await confirmNursingReadiness(admission,profile.uid,Object.fromEntries(checklist.map(([key])=>[key,data.has(key)])));
+      } else await finalizeDischarge(admission.request,profile.uid);
+      report(role==='head-nurse'?'Discharge confirmed. Bed now awaits cleaning.':'Discharge step recorded.');
+    } catch (error) {
+      report(error?.code==='permission-denied'?'The discharge step was denied. Check your assignment and the current status.':error.message);
+    } finally {setBusy(false);}
+  }
+  if(error) return <Notice>Discharge status unavailable.</Notice>;
+  if(progress===undefined) return <p role="status">Checking discharge status…</p>;
+  const nurseReady=progress?.status==='ready' && progress.readyBy===admission.request?.nurseUid;
+  return <>
+    <p className="empty">{progress ? 'Doctor authorized · '+progress.authorizedAt.toDate().toLocaleString() : 'Awaiting assigned doctor authorization.'}
+      {progress?.readyAt && ' · Nursing readiness recorded '+progress.readyAt.toDate().toLocaleString()}</p>
+    {role==='doctor' && !progress && <form onSubmit={save}>
+      <Field label="Discharge summary"><textarea name="summary" required maxLength={1200} rows={4}/></Field>
+      <Field label="Follow-up instructions"><textarea name="followUp" required maxLength={1000} rows={3}/></Field>
+      <button disabled={busy}>Authorize discharge</button>
+    </form>}
+    {progress && (role==='doctor' || role==='nurse') &&
+      <AuthorizedInstructions patient={admission.patient} stayId={admission.stayId}/>}
+    {role==='nurse' && progress && progress.status!=='discharged' && progress.readyBy!==profile.uid && <form onSubmit={save}>
+      <p>Complete each pending review before confirming readiness. Leave an item unchecked while it is outstanding.</p>
+      {checklist.map(([key,label])=><label key={key}><span><input type="checkbox" name={key} required style={{width:'auto'}}/> {label}</span></label>)}
+      <button disabled={busy}>Confirm nursing readiness</button>
+    </form>}
+    {role==='head-nurse' && !nurseReady && <p className="empty">Final discharge is blocked until the current assigned nurse confirms readiness.</p>}
+    {role==='head-nurse' && nurseReady && <form onSubmit={save}>
+      <label><span><input type="checkbox" required style={{width:'auto'}}/> Confirm the patient has left the ward. Release the bed for cleaning.</span></label>
+      <button disabled={busy}>Finalize discharge</button>
+    </form>}
+    {message && <Notice>{message}</Notice>}
+  </>;
+}
+
+export function DischargePage({assigned,profile,role}) {
+  return <Panel title="Discharge" sub="Fictional inpatient workflow">
+    <PatientChart assigned={assigned}>{admission=><Review admission={admission} profile={profile} role={role}/>}</PatientChart>
+  </Panel>;
+}

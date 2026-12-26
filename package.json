@@ -4,11 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --config vite.local.config.js",
+    "dev:cloud": "vite --config vite.cloud.config.js",
+    "email:test": "vite --config vite.email-test.config.js",
     "build": "vite build",
-    "preview": "vite preview",
+    "preview": "vite preview --config vite.local.config.js",
     "firebase:seed": "node scripts/seed-firebase.mjs",
     "firebase:start": "node scripts/firebase-data.mjs start",
+    "firebase:new": "node scripts/firebase-data.mjs new",
     "firebase:snapshot": "node scripts/firebase-data.mjs snapshot"
   },
   "dependencies": {

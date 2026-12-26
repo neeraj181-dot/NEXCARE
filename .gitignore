@@ -2,16 +2,16 @@ node_modules/
 dist/
 .env*
 *.log
-
-.refact/
-.firebase/
-.env
-*-export*/
-firestore_export/
-auth_export/
-firebase-export-metadata.json
-*serviceAccount*.json
-*.pem
-
 /.firebase-local/
+/.firebase-test/
 /firebase-export-*/
+/.refact/
+/.firebase/
+**/auth_export/
+**/firestore_export/
+firebase-export-metadata.json
+
+# Local tooling and temporary publication artifacts
+.agents/
+.codex/
+.impeccable/

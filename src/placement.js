@@ -1,10 +1,10 @@
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db, receptionRef } from './firebase-local.js';
+import { suitable } from './bed-matching.js';
 
 const requestRef = patient => doc(db, 'placements', patient);
 const bedRef = bed => doc(db, 'wardBeds', bed);
 const stayRef = id => doc(db, 'stays', id);
-const assignmentRef = patient => doc(db, 'nurseAssignments', patient);
 const patientView = patient => doc(db,'patientAdmissions',patient);
 
 function check(condition) {
@@ -21,11 +21,6 @@ export function sendRequest({ id, patient, type, time, reference }) {
     tx.set(stayRef(id), { id, patient, type, time, reference, authorized: true, createdAt: serverTimestamp() });
     tx.set(ref, { id, patient, patientName: patientRecord.name.trim(), type, time, status: 'waiting', ward: '', room: '', bed: '' });
   });
-}
-
-export function suitable(bed, request) {
-  return bed.status === 'ready' && !bed.patient && bed.ward === request.ward &&
-    (!request.room || bed.room === request.room);
 }
 
 export function verifyPlacement(request, ward, room) {
@@ -68,7 +63,11 @@ export function allocateAndAdmit(request, bedId = request.bed) {
     const target = bedRef(bedId);
     const current = (await tx.get(ref)).data();
     const bed = (await tx.get(target)).data();
-    check(current?.id === request.id && bed && current.status === request.status);
+    check(current?.id === request.id && bed?.id === bedId && current.status === request.status &&
+      current.ward === request.ward && current.room === request.room &&
+      (current.placementRevisedAt
+        ? !!request.placementRevisedAt && current.placementRevisedAt.isEqual(request.placementRevisedAt)
+        : !request.placementRevisedAt));
     const ready = current.status === 'verified' && suitable(bed,current);
     const legacyReservation = current.status === 'reserved' && current.bed === bedId &&
       bed.status === 'reserved' && bed.patient === current.patient &&
@@ -78,23 +77,6 @@ export function allocateAndAdmit(request, bedId = request.bed) {
     tx.update(target, {status:'occupied',patient:current.patient});
     tx.update(ref, {status:'occupied',bed:bedId});
     tx.set(patientView(current.patient),{stayId:current.id,ward:bed.ward,bed:bedId,doctor:'',status:'occupied'});
-  });
-}
-
-export function changePlacement(request, next, bedId = request.bed) {
-  return runTransaction(db, async tx => {
-    const ref = requestRef(request.patient);
-    const target = bedRef(bedId);
-    const current = (await tx.get(ref)).data();
-    const bed = (await tx.get(target)).data();
-    check(next === 'released' && current?.id === request.id && current.status === 'occupied' &&
-      current.bed === bedId && bed?.status === 'occupied' && bed.patient === current.patient);
-    tx.update(stayRef(current.id), {released:true});
-    if (current.nurseUid) tx.update(assignmentRef(current.patient), {status:'released'});
-    if (current.doctorUid) tx.update(doc(db,'doctorAssignments',current.patient), {status:'released'});
-    tx.update(target, {status:'cleaning',patient:''});
-    tx.update(ref, {status:'released'});
-    tx.set(patientView(current.patient),{status:'released'});
   });
 }
 

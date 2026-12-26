@@ -1,8 +1,12 @@
 import React, { useContext, useState } from 'react';
+import { Search, UserRoundPlus, UsersRound, ClipboardCheck, ArrowLeft, AlertCircle } from 'lucide-react';
+import './registration.css';
 import { Panel, Table, Tag, Field, Notice, SectionContext } from '../../components.jsx';
 import { uid, field, patientName } from '../shared.jsx';
+import { OverviewCard, OverviewLink } from '../OverviewCard.jsx';
 
-import { sendRequest, changePlacement } from '../../placement.js';
+import { sendRequest } from '../../placement.js';
+import { DischargeStatus } from '../Discharge.jsx';
 
 function allocationLabel(s, order) {
   const request = order.request;
@@ -55,41 +59,54 @@ function duplicate(patients, details) {
     (Number(p.age) === Number(details.age) || digits(p.phone) === digits(details.phone)));
 }
 
-function Overview({ s, openQueue }) {
+function Overview({ s }) {
   const beds = s.beds;
   const waiting = pending(s);
   const occupied = beds.filter(b => b.status === 'occupied');
-  const recent = (s.admissions || []).filter(a => a.bed);
-  const existing = occupied.filter(b => !recent.some(a => a.bed === b.id && !a.released));
+  const latest = s.admissions.find(a => a.bed && !a.released);
+  const reserved = waiting.filter(a => a.request?.status === 'reserved').length;
   return <>
-    <div className="stats">
-      <div><span>Pending admissions</span><strong>{waiting.length}</strong></div>
-      <div><span>Available beds</span><strong>{beds.filter(b => b.status === 'ready').length}</strong></div>
-      <div><span>Occupied beds</span><strong>{occupied.length}</strong></div>
+    <OverviewCard title="Admission queue" sub="Head Nurse verifies placement and completes admission."
+      metrics={[["Pending admissions", waiting.length], ["Waiting for bed", waiting.length-reserved], ["Reserved", reserved]]}
+      message={!waiting.length && 'No pending admissions.'}>
+      <OverviewLink role="reception" page="admissions">View admissions</OverviewLink>
+    </OverviewCard>
+    <div className="two">
+      <OverviewCard title="Bed occupancy"
+        metrics={[["Ready beds", beds.filter(b => b.status === 'ready').length], ["Occupied beds", occupied.length]]}
+        message={latest ? <>Latest active admission · {patientLabel(s, latest.patient)} · {latest.bed}</> : 'No recent active admission recorded.'}>
+        <OverviewLink role="reception" page="assigned-beds">View assigned beds</OverviewLink>
+      </OverviewCard>
+      <OverviewCard title="Patient registration" metrics={[["Registered patients", s.patients.length]]}>
+        <OverviewLink role="reception" page="patient-registration" primary>Find or register a patient</OverviewLink>
+      </OverviewCard>
     </div>
-    <Panel title="Pending admissions" sub="Head Nurse verifies placement and completes admission">
-      <Table headers={['Patient', 'Type', 'Status', 'Admission time', 'Action']}
-        empty="No admissions awaiting a bed."
-        rows={waiting.map(a => [patientLabel(s, a.patient), a.type, allocationLabel(s, a), a.time.replace('T', ' '),
-          <button className="outline" onClick={() => openQueue(a.patient)}>Review admission</button>])} />
-      <button onClick={() => { location.hash = '/reception/patient-registration'; }}>Find or register patient</button>
-    </Panel>
-    <Panel title="Recent admissions">
-      <Table headers={['Patient', 'Location', 'Bed', 'Admission time', 'Status']}
-        rows={[
-          ...recent.map(a => [patientLabel(s, a.patient), locationLabel(a), a.bed, a.time.replace('T', ' '),
-            a.released ? 'Bed released' : a.request?.nurse ? 'Nurse assigned: ' + a.request.nurse : 'Admitted · Nurse assignment pending']),
-          ...existing.map(b => [patientLabel(s, b.patient), b.ward, b.id, 'Existing stay', 'Admitted'])
-        ].slice(0, 5)} />
-    </Panel>
   </>;
 }
 
-function Registration({ s, update, openQueue }) {
-  const [selected, select] = useState('');
+function Registration({ s, update, openQueue, staffId }) {
+  const selectionKey = 'nexcare.reception.selected.' + staffId;
+  const [selected, setSelected] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(selectionKey);
+      return s.patients.some(p => p.id === saved) ? saved : '';
+    } catch { return ''; }
+  });
+  function select(id) {
+    setSelected(id);
+    try {
+      if (id) sessionStorage.setItem(selectionKey, id);
+      else sessionStorage.removeItem(selectionKey);
+    } catch {}
+  }
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
+  const [showAll, setShowAll] = useState(true);
+  const [page, setPage] = useState(0);
   const matches = query ? s.patients.filter(p => matchesSearch(p, query)) : [];
+  const listed = showAll ? [...s.patients].reverse() : matches;
+  const lastPage = Math.max(0, Math.ceil(listed.length / 10) - 1);
+  const displayPage = Math.min(page, lastPage);
   const [message, report] = useState('');
   const [emergencyId, setEmergencyId] = useState('');
   const patient = s.patients.find(p => p.id === selected);
@@ -99,7 +116,7 @@ function Registration({ s, update, openQueue }) {
   function search(event) {
     event.preventDefault();
     const term = normalize(searchText);
-    setQuery(term);
+    setShowAll(!term); setPage(0); setQuery(term);
     report(term ? '' : 'Enter a patient name, hospital ID or phone number.');
   }
 
@@ -112,17 +129,30 @@ function Registration({ s, update, openQueue }) {
       report('Enter a name and a contact number with 7 to 15 digits.');
       return;
     }
+    const email = data.email.trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      report('Enter a valid email address for Patient Portal activation.');
+      return;
+    }
+    if (email) details.email = email;
     if (duplicate(s.patients, details)) {
       report('Possible duplicate. Review the matching records before continuing.');
       select('');
-      setSearchText(details.name);
+      setShowAll(false); setPage(0); setSearchText(details.name);
       setQuery(normalize(details.name));
       return;
     }
     const id = patient?.temporary ? patient.id : nextId(s.patients);
     try { await update(state => {
-      if (duplicate(state.patients, details) || (!patient?.temporary && state.patients.some(p=>p.id===id))) return state;
-      if (patient?.temporary && !state.patients.some(p => p.id === id && p.temporary)) return state;
+      if (email && state.patients.some(p => p.id !== id && p.email?.trim().toLowerCase() === email)) {
+        throw new Error('That email is already registered to a patient.');
+      }
+      if (duplicate(state.patients, details) || (!patient?.temporary && state.patients.some(p => p.id === id))) {
+        throw new Error('The patient list changed. Search again before registering.');
+      }
+      if (patient?.temporary && !state.patients.some(p => p.id === id && p.temporary)) {
+        throw new Error('The temporary record changed. Search for it again.');
+      }
       const patients = patient?.temporary
         ? state.patients.map(p => p.id === id ? { ...p, ...details, temporary: false } : p)
         : [...state.patients, { id, ...details }];
@@ -158,77 +188,105 @@ function Registration({ s, update, openQueue }) {
     }catch(e){report(e.message||'Could not save emergency record.');}
   }
 
-  return <Panel title="Patient registration" sub="Step 1 · Identify the patient. Step 2 · Record clinical authorization.">
-    <p className="notice">Emergency care can begin immediately. Record details in parallel or afterward.</p>
-    {message && <Notice>{message}</Notice>}
-    {!patient ? <>
-      <form onSubmit={search}>
-        <Field label="Patient name, hospital ID or phone number">
-          <input name="id" type="search" required value={searchText}
-            placeholder="Name, P-1001 or 555-0101" onChange={event => {
-              setSearchText(event.target.value);
-              setQuery('');
-              report('');
-            }} />
-        </Field>
-        <button>Search patient</button>
-      </form>
-      {query && (matches.length ? <>
-        <Notice>{matches.length} {matches.length === 1 ? 'match' : 'matches'}. Check the details and select the patient.</Notice>
-        <Table headers={['Name', 'Hospital ID', 'Age', 'Phone', 'Action']}
-          rows={matches.map(p => [p.name, p.id, p.age ?? '—', p.phone || 'Not recorded',
-            <button className="outline" aria-label={'Select ' + p.name + ' ' + p.id}
-              onClick={() => { select(p.id); report('Patient found'); setQuery(''); }}>Select patient</button>])} />
-      </> : <Notice>{/^[+\d ().-]+$/.test(query) && digits(query).length < 5
-        ? 'Enter at least five digits to search by phone prefix.'
-        : 'No matching patients. Check the spelling or number before registering a new patient.'}</Notice>)}
-      <hr />
-      <h3>New patient</h3>
-    </> : <>
-      <p><strong>{patientLabel(s, selected)}</strong></p>
-      {!patient.temporary && <p className="empty">Age {patient.age} · {patient.gender || 'Gender unspecified'} · {patient.phone || 'Contact not recorded'}</p>}
-      <div className="tabs">
-        <button className="outline" onClick={() => {
-          select('');
-          report('');
-          setQuery('');
-          setSearchText('');
-        }}>Find another patient</button>
-      </div>
-    </>}
-    {(!patient || patient.temporary) && <form onSubmit={register}>
-      <Field label="Full name"><input name="name" required maxLength={80} /></Field>
-      <Field label="Age"><input name="age" type="number" min="0" max="120" required /></Field>
+  const registrationForm = (!patient || patient.temporary) && <form onSubmit={register} className="reg-form">
+    <Field label="Full name"><input name="name" required maxLength={80} placeholder="Enter full name" /></Field>
+    <div className="reg-fields">
+      <Field label="Age"><input name="age" type="number" min="0" max="120" required placeholder="Years" /></Field>
       <Field label="Gender (optional)">
         <select name="gender"><option>Unspecified</option><option>Female</option><option>Male</option><option>Other</option></select>
       </Field>
-      <Field label="Contact phone"><input name="phone" type="tel" required maxLength={24} /></Field>
-      <button>{patient ? 'Complete identification' : 'Register patient'}</button>
-    </form>}
-    {!patient && <div className="notice">
-      <p>Identity unknown in an emergency? Use one temporary ID until details are available.</p>
-      <button className="outline" onClick={temporaryRecord}>Create emergency ID</button>
-    </div>}
-    {patient && (bed ? <Notice>Already admitted · {bed.ward} · {bed.id}</Notice>
-      : waiting ? <>
-        <p className="empty">{waiting.type} · {allocationLabel(s, waiting)}</p>
-        <button onClick={() => openQueue(selected)}>Review admission</button>
-      </> : <form key={selected} onSubmit={record}>
-        <h3>Clinical authorization</h3>
-        <p className="empty">Record the manual instruction from clinical staff. Contact the clinical team if authorization is unclear.</p>
-        <Field label="Admission type">
-          <select name="type" defaultValue={patient.temporary || emergencyId === selected ? 'Emergency' : 'Routine'}>
+    </div>
+    <Field label="Contact phone"><input name="phone" type="tel" required maxLength={24} placeholder="Enter contact number" /></Field>
+    <Field label="Email for Patient Portal activation (optional)">
+      <input name="email" type="email" autoComplete="email" maxLength={254} placeholder="patient@example.com" />
+    </Field>
+    <button>{patient ? 'Complete identification' : 'Register patient'}</button>
+  </form>;
+
+  return <section className="reg-workspace" aria-label="Patient registration">
+    <header className="reg-header">
+      <div><h2>Identify the patient</h2><p>Find or register a patient, then record clinical authorization for admission.</p></div>
+
+    </header>
+    {message && <Notice>{message}</Notice>}
+    {!patient ? <>
+      <div className="reg-grid">
+        <div className="reg-lookup">
+        <section className="reg-card">
+          <div className="reg-card-heading"><span className="reg-icon"><Search size={23} aria-hidden="true"/></span><div><h3>Find an existing patient</h3><p>Check for an existing record before creating a new one.</p></div></div>
+          <form onSubmit={search} className="reg-form">
+            <Field label="Patient name, hospital ID or phone number">
+              <input name="id" type="search" required value={searchText} placeholder="Name, P-1001 or phone"
+                onChange={event => {setSearchText(event.target.value);setQuery('');setShowAll(true);setPage(0);report('');}} />
+            </Field>
+            <button><Search size={17} aria-hidden="true"/> Search patient</button>
+          </form>
+          {!showAll && query && <div className="reg-browse"><div><strong>Patient directory</strong><p>Browse all saved records and select a patient.</p></div>
+            <button type="button" className="outline" onClick={() => {setShowAll(true);setSearchText('');setQuery('');setPage(0);report('');}}>
+              <UsersRound size={17} aria-hidden="true"/>View all patients
+            </button>
+          </div>}
+        </section>
+      {(showAll || query) && <section className="reg-card reg-directory" aria-label={showAll ? 'All patient records' : 'Search results'}>
+        <div className="reg-card-heading"><span className="reg-icon"><UsersRound size={23} aria-hidden="true"/></span><div><h3>{showAll ? 'All patient records' : 'Search results'}</h3><p>{listed.length} {listed.length === 1 ? 'record' : 'records'}</p></div></div>
+        {listed.length ? <>
+          <Table headers={showAll ? ['Name','Hospital ID','Status','Action'] : ['Name','Hospital ID','Age','Phone','Action']}
+            rows={listed.slice(displayPage * 10, displayPage * 10 + 10).map(p => [
+              p.name, p.id, ...(showAll ? [p.temporary ? 'Temporary ID' : 'Registered'] : [p.age ?? '-',p.phone || 'Not recorded']),
+              <button className="outline" aria-label={'Select ' + p.name + ' ' + p.id}
+                onClick={() => {select(p.id);report('Patient found');setQuery('');setShowAll(false);}}>Select patient</button>
+            ])}/>
+          {lastPage > 0 && <div className="reg-pagination">
+            <button className="outline" type="button" disabled={displayPage === 0} onClick={() => setPage(displayPage - 1)}>Previous</button>
+            <span>Page {displayPage + 1} of {lastPage + 1}</span>
+            <button className="outline" type="button" disabled={displayPage === lastPage} onClick={() => setPage(displayPage + 1)}>Next</button>
+          </div>}
+        </> : <Notice>{/^[+\d ().-]+$/.test(query) && digits(query).length < 5
+          ? 'Enter at least five digits to search by phone prefix.'
+          : 'No matching patients. Check the spelling or number before registering a new patient.'}</Notice>}
+      </section>}
+        </div>
+        <section className="reg-card">
+          <div className="reg-card-heading"><span className="reg-icon"><UserRoundPlus size={23} aria-hidden="true"/></span><div><h3>Register a new patient</h3><p>Create a record only if the patient is not already registered.</p></div></div>
+          {registrationForm}
+        </section>
+      </div>
+      <section className="reg-emergency"><AlertCircle size={23} aria-hidden="true"/><div><h3>Emergency admission</h3><p>Emergency care can begin immediately. If identity is unknown, use one temporary ID until details are available.</p></div>
+        <button type="button" className="outline" onClick={temporaryRecord}>Create emergency ID</button>
+      </section>
+    </> : <>
+      <section className="reg-card reg-saved">
+        <div className="reg-card-heading"><span className="reg-icon"><ClipboardCheck size={23} aria-hidden="true"/></span><div><h3>{patient.temporary ? 'Temporary patient record' : 'Saved patient record'}</h3><p>Continue to clinical authorization or find another patient.</p></div></div>
+        <div className="reg-patient-title"><strong>{patient.name}</strong><Tag>{patient.id}</Tag></div>
+        {!patient.temporary && <dl className="reg-patient-details">
+          <div><dt>Age</dt><dd>{patient.age ?? 'Not recorded'}</dd></div>
+          <div><dt>Gender</dt><dd>{patient.gender || 'Unspecified'}</dd></div>
+          <div><dt>Contact phone</dt><dd>{patient.phone || 'Not recorded'}</dd></div>
+          <div><dt>Email</dt><dd>{patient.email || 'Not recorded'}</dd></div>
+        </dl>}
+        <button className="outline" onClick={() => {select('');report('');setQuery('');setSearchText('');setShowAll(true);setPage(0);}}>
+          <ArrowLeft size={17} aria-hidden="true"/> Find another patient
+        </button>
+      </section>
+      {patient.temporary && <section className="reg-card"><div className="reg-card-heading"><span className="reg-icon"><UserRoundPlus size={23} aria-hidden="true"/></span><div><h3>Complete identification</h3><p>Keep the existing temporary hospital ID.</p></div></div>{registrationForm}</section>}
+      <section className="reg-card">
+        <div className="reg-card-heading"><span className="reg-icon"><ClipboardCheck size={23} aria-hidden="true"/></span><div><h3>Clinical authorization</h3><p>Record the admission instruction from clinical staff.</p></div></div>
+        {bed ? <Notice>Already admitted · {bed.ward} · {bed.id}</Notice> : waiting ? <>
+          <p className="empty">{waiting.type} · {allocationLabel(s, waiting)}</p>
+          <button onClick={() => openQueue(selected)}>Review admission</button>
+        </> : <form key={selected} onSubmit={record} className="reg-form">
+          <p className="empty">Contact the clinical team if authorization is unclear.</p>
+          <Field label="Admission type"><select name="type" defaultValue={patient.temporary || emergencyId === selected ? 'Emergency' : 'Routine'}>
             {!patient.temporary && <option>Routine</option>}<option>Emergency</option>
-          </select>
-        </Field>
-        <Field label="Admission date and time"><input name="time" type="datetime-local" required defaultValue={localTime()} /></Field>
-        <Field label="Clinical instruction or reference (optional)">
-          <textarea name="reference" rows={2} maxLength={500} />
-        </Field>
-        <label><span><input type="checkbox" name="authorized" required style={{width:'auto'}} /> Clinical staff have authorized inpatient admission.</span></label>
-        <button>Send bed request to Head Nurse</button>
-      </form>)}
-  </Panel>;
+          </select></Field>
+          <Field label="Admission date and time"><input name="time" type="datetime-local" required defaultValue={localTime()} /></Field>
+          <Field label="Clinical instruction or reference (optional)"><textarea name="reference" rows={2} maxLength={500} /></Field>
+          <label><span><input type="checkbox" name="authorized" required style={{width:'auto'}} /> Clinical staff have authorized inpatient admission.</span></label>
+          <button>Send bed request to Head Nurse</button>
+        </form>}
+      </section>
+    </>}
+  </section>;
 }
 
 function Admissions({ s, selected, select }) {
@@ -248,8 +306,12 @@ function Admissions({ s, selected, select }) {
       <p className="empty">No further confirmation is required from Reception.</p>
     </> : <p className="empty">No pending admissions.</p>}
     <h3>Confirmed admissions</h3>
-    <Table headers={['Patient','Ward / room','Bed','Nurse assignment']} empty="No confirmed admissions."
-      rows={admitted.map(a=>[patientLabel(s,a.patient),locationLabel(a),a.bed,a.request?.nurse || 'Awaiting Head Nurse assignment'])}/>
+    <Table headers={['Patient','Ward / room','Bed','Nurse assignment','Discharge status']} empty="No confirmed admissions."
+      rows={admitted.map(a=>[patientLabel(s,a.patient),locationLabel(a),a.bed,a.request?.nurse || 'Awaiting Head Nurse assignment',
+        <DischargeStatus key={a.id} patient={a.patient} stayId={a.id}/>])}/>
+    <h3>Completed discharges</h3>
+    <Table headers={['Patient','Former bed','Discharged']} empty="No completed discharges."
+      rows={s.admissions.filter(a=>a.dischargedAt).map(a=>[patientLabel(s,a.patient),a.bed,a.dischargedAt.toDate().toLocaleString()])}/>
     <h3>Cancelled requests</h3><Table headers={['Patient','Type','Reason']} rows={s.admissions.filter(a=>a.cancelled).map(a=>[patientLabel(s,a.patient),a.type,a.cancellationReason])}/>
   </Panel>;
 }
@@ -259,34 +321,23 @@ function NurseAssignmentStatus({ order }) {
   return <Notice>{nurse ? 'Assigned nurse (Head Nurse): ' + nurse :
     'Admission confirmed. Notify the ward team separately; Head Nurse assigns the receiving nurse.'}</Notice>;
 }
-function AssignedBeds({ s, staffId }) {
+function AssignedBeds({ s }) {
   const [selected, select] = useState('');
-  const [message, report] = useState('');
   const order = s.admissions.find(a => a.id === selected && !a.released);
   const assigned = order && occupiedBy(s, order.patient);
 
-  async function release() {
-    try {
-      await changePlacement(order.request, 'released');
-      report('Bed released. Ward readiness confirmation pending.');
-      select('');
-    } catch (error) { report(error.message); }
-  }
-
-  return <Panel title="Assigned beds" sub="View the Head Nurse assignment and release beds after patients leave.">
-    {message && <Notice>{message}</Notice>}
+  return <Panel title="Assigned beds" sub="View bed status and the Head Nurse assignment. Beds are released through discharge.">
     {assigned && <div key={order.id}>
       <strong>{patientLabel(s, order.patient)} · {assigned.ward} · Room {assigned.room} · {assigned.id}</strong>
       <p>{order.type} · {order.time.replace('T', ' ')}</p>
       <p>{order.reference || [order.doctor, order.instruction].filter(Boolean).join(' · ')}</p>
       <NurseAssignmentStatus order={order} />
-      <button className="outline" onClick={release}>Release bed</button>
     </div>}
     <Table headers={['Bed','Ward','Room','Status','Patient','Action']}
       rows={s.beds.map(b => {
         const stay = s.admissions.find(a => a.bed === b.id && a.patient === b.patient && !a.released);
         return [b.id,b.ward,b.room,<Tag>{b.status}</Tag>,b.patient ? patientLabel(s,b.patient) : '—',
-          stay ? <button className="outline" onClick={() => { select(stay.id); report(''); }}>View admission</button> : '—'];
+          stay ? <button className="outline" onClick={() => select(stay.id)}>View admission</button> : '—'];
       })} />
   </Panel>;
 }
@@ -301,12 +352,12 @@ export function Reception({ s, update, staffId }) {
 
   switch (section) {
     case 'patient-registration':
-      return <Registration s={s} update={update} openQueue={openQueue} />;
+      return <Registration s={s} update={update} openQueue={openQueue} staffId={staffId} />;
     case 'admissions':
       return <Admissions s={s} selected={selected} select={select} staffId={staffId} />;
     case 'assigned-beds':
-      return <AssignedBeds s={s} staffId={staffId} />;
+      return <AssignedBeds s={s} />;
     default:
-      return <Overview s={s} openQueue={openQueue} />;
+      return <Overview s={s} />;
   }
 }

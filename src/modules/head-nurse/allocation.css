@@ -1,0 +1,28 @@
+.allocation-decision{display:grid;gap:16px;border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--paper);min-width:0}
+.allocation-decision-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.allocation-decision-heading h3{font-size:19px;letter-spacing:-.02em}
+.allocation-decision-heading p,.allocation-manual p{color:var(--muted);font-size:13px;margin-top:4px}
+.allocation-awaiting{border:1px solid var(--warning-line);background:var(--warning-wash);color:var(--warning-ink);font-size:12px;font-weight:650;padding:6px 10px;border-radius:6px}
+.allocation-recommendation{display:flex;align-items:flex-start;gap:14px;border:1px solid var(--ready-line);background:var(--ready-wash);color:var(--ready-ink);border-radius:10px;padding:18px}
+.allocation-icon{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:1px solid var(--ready-line);border-radius:10px}
+.allocation-kicker{font-size:12px;font-weight:700}
+.allocation-recommendation h4{font-size:25px;margin:4px 0}
+.allocation-choices{display:grid;justify-items:start;gap:10px}
+.allocation-choices button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.allocation-manual{max-width:640px;display:grid;gap:14px}
+.allocation-manual h4{font-size:17px}
+.allocation-manual select{min-height:44px}
+.allocation-decision .allocation-change{justify-self:start}
+.allocation-destination-review{max-width:none}
+.allocation-destinations{border:0;padding:0;margin:0;min-width:0}
+.allocation-destinations legend{font-size:13px;font-weight:650;padding:0;margin-bottom:8px}
+.allocation-destination-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.allocation-destination{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.allocation-destination:has(:checked){border-color:var(--accent);outline:1px solid var(--accent)}
+.allocation-destination:has(:disabled){cursor:default}
+.allocation-destination input{width:auto;margin:3px 0 0}
+.allocation-destination span{display:block;overflow-wrap:anywhere}
+.allocation-destination strong{display:block;font-size:16px;margin-bottom:4px}
+.allocation-destination .allocation-available{color:var(--ready-ink)}
+.allocation-destination-review>label{max-width:640px}
+@media(max-width:560px){.allocation-decision{padding:14px}.allocation-choices{justify-items:stretch}.allocation-choices button,.allocation-change{width:100%}.allocation-awaiting{width:100%}}

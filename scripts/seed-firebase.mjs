@@ -1,6 +1,6 @@
 // Explicit local emulator-only trusted provisioning; never connect to cloud.
 import {initial} from '../src/data.js';
-import {demoMedicines} from '../src/demoMedicines.js';
+import {demoMedicines,demoStockQuantity} from '../src/demoMedicines.js';
 const isolated=process.env.NEXCARE_TEST==='patient';
 const project=isolated?'demo-nexcare3-test':'demo-nexcare3';
 const api='http://127.0.0.1:'+(isolated?19099:9099)+'/identitytoolkit.googleapis.com/v1/accounts';
@@ -239,7 +239,7 @@ for (const letter of 'AB') {
     throw Error('Conflicting pharmacist profile for '+email);
 }
 for (const item of demoMedicines) {
-  await provision('inventory/'+item.batch,{...item,quantity:item.batch==='TEST-X'?0:100,
+  await provision('inventory/'+item.batch,{...item,quantity:demoStockQuantity(item.batch),
     expiresAt:Date.parse('2030-07-01T00:00:00Z')});
 }
 console.log('Pharmacist accounts: 2. Existing inventory preserved.');

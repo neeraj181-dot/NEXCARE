@@ -64,3 +64,73 @@ export async function savePrescription(profile,rx) {
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
+
+// One document per prescription sheet. Only already-issued records are supplied by Patient.jsx.
+export async function savePrescriptionSheet(profile,rows) {
+  if (!rows.length || rows.some(rx=>!['Issued','Dispensed'].includes(rx.status) || rx.patient!==profile.patient ||
+    rx.stayId!==rows[0].stayId || rx.authorUid!==rows[0].authorUid || rx.sheetId!==rows[0].sheetId)) throw Error('Invalid prescription sheet');
+  const pdf=await PDFDocument.create();
+  pdf.setTitle('NexCare - Inpatient prescription sheet');
+  const first=rows[0];
+  const pageCount=Math.ceil(rows.length/2);
+  for(let page=0;page<pageCount;page++){
+    const canvas=document.createElement('canvas');canvas.width=1785;canvas.height=2526;
+    const c=canvas.getContext('2d');c.scale(3,3);const ink='#252525',accent='#bd450e';
+    function line(t,x,y,size=12,bold=false,color=ink){c.font=(bold?'bold ':'')+size+'px Arial, sans-serif';c.fillStyle=color;c.fillText(String(t??''),x,y);}
+    function wrapped(t,x,y,width,size=12){c.font=size+'px Arial, sans-serif';let row='';for(const ch of String(t??'').replace(/\s+/g,' ')){if(c.measureText(row+ch).width>width){line(row,x,y,size);row='';y+=16;}row+=ch;}if(row)line(row,x,y,size);return y;}
+    c.fillStyle='white';c.fillRect(0,0,595,842);c.fillStyle=accent;c.fillRect(0,0,595,8);
+    line('NexCare',44,55,26,true,accent);line('FICTIONAL TRAINING RECORD',330,52,10,true,accent);
+    line('Inpatient prescription',44,102,24,true);line('Sheet reference: '+(first.sheetId||first.id),44,127,10);
+    c.strokeStyle='#b0b0b0';c.strokeRect(44,148,507,104);c.beginPath();c.moveTo(296,148);c.lineTo(296,252);c.stroke();
+    line('PATIENT',56,169,10,true,accent);wrapped(profile.name,56,190,225,14);line('Hospital ID: '+first.patient,56,231,11);
+    line('PRESCRIBING DOCTOR',308,169,10,true,accent);wrapped(first.authorName,308,190,228,14);line('Recorded '+first.recordedAt.toDate().toISOString().slice(0,10),308,231,11);
+    line('℞',44,293,30,true,accent);line('Medicine orders',84,290,15,true);
+    rows.slice(page*2,page*2+2).forEach((rx,index)=>{
+      const y=310+index*191;c.strokeStyle='#ccc';c.strokeRect(44,y,507,183);c.fillStyle='#fff2e8';c.fillRect(45,y+1,505,32);
+      line((page*2+index+1)+'. '+rx.medicine,56,y+22,15,true);
+      line('Units: '+rx.quantity+'   |   '+rx.status+'   |   Issued '+rx.issuedAt.toDate().toISOString().slice(0,10),56,y+50,11);
+      wrapped(rx.instructions,56,y+72,480,12);
+      const times=(rx.scheduledTimes||[]).map(t=>t.toDate().toISOString().slice(0,16).replace('T',' '));
+      wrapped('Nurse schedule (UTC): '+(times.length?times.join('; '):'Not scheduled'),56,y+151,480,10);
+    });
+    c.strokeStyle='#bbb';c.beginPath();c.moveTo(44,711);c.lineTo(551,711);c.stroke();
+    line('Electronically issued by: '+first.authorName,44,737,12,true);
+    line('For information only. Do not self-administer medicines.',44,765,12,true,accent);
+    line('Not valid for treatment or dispensing.   Page '+(page+1)+' of '+pageCount,44,790,10);
+    const image=await pdf.embedPng(canvas.toDataURL('image/png'));pdf.addPage([595,842]).drawImage(image,{x:0,y:0,width:595,height:842});
+  }
+  const bytes=await pdf.save();if(auth.currentUser?.uid!==profile.uid)throw Error('Session changed');
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));link.download='NexCare-Prescription-'+(first.sheetId||first.id)+'.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+
+export async function saveHandwrittenPrescription(profile,row){
+  return saveHandwrittenPrescriptionHistory(profile,[row]);
+}
+export async function saveHandwrittenPrescriptionHistory(profile,rows){
+  if(!rows.length||rows.some(row=>row.patient!==profile.patient||row.stayId!==rows[0].stayId||row.status!=='Signed')||auth.currentUser?.uid!==profile.uid)throw Error('Invalid sheets');
+  const ordered=[...rows].sort((a,b)=>a.recordedAt.toMillis()-b.recordedAt.toMillis()||a.id.localeCompare(b.id));
+  return renderHandwritingPdf(profile.uid,profile.name,ordered,ordered.length===1?'NexCare-Handwritten-'+ordered[0].id+'.pdf':'NexCare-Handwritten-History-'+ordered[0].stayId+'.pdf');
+}
+export async function savePharmacyHandwrittenHistory(profile,patient,rows){
+  if(!rows.length||auth.currentUser?.uid!==profile.uid||rows.some(row=>row.patient!==patient.patient||!['Needs review','Reviewed'].includes(row.status)))throw Error('Invalid Pharmacy sheets');
+  const ordered=[...rows].sort((a,b)=>b.signedAt.toMillis()-a.signedAt.toMillis()||b.id.localeCompare(a.id)).map(row=>({...row,recordedAt:row.signedAt}));
+  return renderHandwritingPdf(profile.uid,patient.name||patient.patient,ordered,'NexCare-Pharmacy-'+patient.patient+'.pdf');
+}
+async function renderHandwritingPdf(uid,patientName,ordered,filename){
+  const pdf=await PDFDocument.create();pdf.setTitle('NexCare - Handwritten prescriptions');
+  for(const [i,row] of ordered.entries()){
+  const canvas=document.createElement('canvas');canvas.width=1785;canvas.height=2526;
+  const c=canvas.getContext('2d');c.scale(3,3);c.fillStyle='white';c.fillRect(0,0,595,842);c.fillStyle='#bd450e';c.fillRect(0,0,595,8);
+  function line(t,x,y,size=12,bold=false,color='#252525'){c.font=(bold?'bold ':'')+size+'px Arial, sans-serif';c.fillStyle=color;c.fillText(String(t??''),x,y,505);}
+  line('NexCare',44,55,26,true,'#bd450e');line('FICTIONAL TRAINING RECORD',330,52,10,true,'#bd450e');
+  line('Handwritten inpatient prescription',44,107,23,true);line('Patient: '+patientName,44,149,15,true);line('Hospital ID: '+row.patient,44,172);
+  line('Doctor: '+row.authorName,44,203,15,true);line('Signed: '+row.recordedAt.toDate().toLocaleString(),44,225);
+  line('℞',44,278,30,true,'#bd450e');c.strokeStyle='#aaa';c.strokeRect(44,290,507,379);
+  const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=row.image;});
+  const ratio=Math.min(505/img.width,377/img.height);c.drawImage(img,45,291,img.width*ratio,img.height*ratio);
+  line('Electronically signed by '+row.authorName,44,713,13,true);line('For information only. Not a dispensing order.',44,753,12,true,'#bd450e');line('Not valid for real treatment or dispensing.  Page '+(i+1)+' of '+ordered.length,44,777,11);
+  const page=await pdf.embedPng(canvas.toDataURL('image/png'));pdf.addPage([595,842]).drawImage(page,{x:0,y:0,width:595,height:842});
+  }
+  const bytes=await pdf.save();if(auth.currentUser?.uid!==uid)throw Error('Session changed');
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}

@@ -23,12 +23,11 @@ function preferredTheme() {
   }
 }
 
-export function PortalPage({ className, header, children }) {
+export function useTheme() {
   const [theme, setTheme] = useState(preferredTheme);
-  const dark = theme === 'dark';
 
   function toggleTheme() {
-    const next = dark ? 'light' : 'dark';
+    const next = theme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     try {
       localStorage.setItem('nexcare.theme', next);
@@ -36,14 +35,24 @@ export function PortalPage({ className, header, children }) {
       // The current page still supports switching when storage is blocked.
     }
   }
+  return [theme, toggleTheme];
+}
 
+export function ThemeToggle({theme, onToggle}) {
+  const dark = theme === 'dark';
+  return <button className="theme-toggle" type="button" onClick={onToggle}
+    aria-label={dark ? 'Use light theme' : 'Use dark theme'}>
+    {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+  </button>;
+}
+
+export function PortalPage({ className, header, children }) {
+  const [theme, toggleTheme] = useTheme();
   return (
     <main className={'entry-page ' + className} data-theme={theme}>
       <header>
         {header}
-        <button type="button" onClick={toggleTheme} aria-label={dark ? 'Use light theme' : 'Use dark theme'}>
-          {dark ? <Sun /> : <Moon />}
-        </button>
+        <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </header>
       {children}
     </main>

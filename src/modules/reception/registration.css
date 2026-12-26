@@ -1,0 +1,38 @@
+/* Reception registration only. Uses the shared light and dark workspace tokens. */
+.reg-workspace{display:grid;gap:18px;min-width:0}
+.reg-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.reg-header h2{font-size:24px;letter-spacing:-.035em;line-height:1.15}
+.reg-header p,.reg-card-heading p,.reg-browse p,.reg-emergency p{color:var(--muted);font-size:13px;margin-top:4px}
+.reg-count{display:flex;gap:12px;align-items:center;background:var(--accent-wash);color:var(--accent-ink);border:1px solid var(--line);padding:10px 16px;border-radius:10px}
+.reg-count strong{font-size:24px;line-height:1.15;display:block;font-variant-numeric:tabular-nums}
+.reg-count span{font-size:12px;font-weight:650;display:block}
+.reg-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+.reg-lookup{display:grid;gap:16px;min-width:0}
+.reg-card{border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:clamp(16px,2.4vw,26px);min-width:0;display:grid;gap:18px}
+.reg-card-heading{display:flex;gap:12px;align-items:flex-start;min-width:0}
+.reg-card-heading h3,.reg-emergency h3{font-size:18px;line-height:1.25;letter-spacing:-.02em}
+.reg-icon{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border-radius:10px;background:var(--accent-wash);color:var(--accent-ink)}
+.reg-form{max-width:none;gap:15px}
+.reg-form :is(input:not([type=checkbox]),select,textarea){min-height:44px}
+.reg-form input::placeholder{color:var(--muted);opacity:.8}
+.reg-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.reg-workspace button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%}
+.reg-workspace button:disabled{opacity:.45;cursor:not-allowed}
+.reg-form>button{width:100%}
+.reg-browse{display:grid;gap:12px;padding-top:18px;border-top:1px solid var(--line)}
+.reg-browse button{width:100%}
+.reg-directory .table-scroll{margin-top:0}
+.reg-pagination{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.reg-emergency{display:flex;align-items:center;gap:12px;border:1px solid var(--warning-line);background:var(--warning-wash);color:var(--warning-ink);padding:16px;border-radius:10px}
+.reg-emergency>svg{flex-shrink:0}
+.reg-emergency>div{flex:1}
+.reg-emergency p{color:var(--warning-ink)}
+.reg-patient-title{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.reg-patient-title strong{font-size:22px;letter-spacing:-.025em}
+.reg-patient-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+.reg-patient-details>div{border:1px solid var(--line);padding:12px;border-radius:8px;background:var(--subtle);min-width:0}
+.reg-patient-details dt{font-size:12px;color:var(--muted);font-weight:650}
+.reg-patient-details dd{margin:4px 0 0;font-size:14px;overflow-wrap:anywhere}
+.reg-saved>button{justify-self:start}
+@media(max-width:1000px){.reg-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.reg-emergency{flex-wrap:wrap;align-items:flex-start}.reg-emergency>div{min-width:calc(100% - 48px)}.reg-emergency>button{width:100%}.reg-fields,.reg-patient-details{grid-template-columns:minmax(0,1fr)}.reg-count{width:100%}.reg-pagination{justify-content:space-between}}

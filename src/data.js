@@ -1,11 +1,11 @@
 export const roles = [
-  {id:'reception',name:'Reception',info:'Register patients and track admission requests.',sections:['Overview','Patient registration','Admissions','Assigned beds']},
-  {id:'nurse',name:'Nurse',info:'View your active ward assignments.',sections:['Overview','Safety alerts','Assigned patients','Nursing records']},
-  {id:'doctor',name:'Doctor',info:'Review your active admissions and record fictional care notes.',sections:['Overview','Assigned patients','Clinical records','Lab results','Prescriptions']},
-  {id:'head-nurse',name:'Head nurse',info:'Coordinate ward assignments and workload.',sections:['Overview','Bed allocation','Safety alerts','Ward staffing']},
+  {id:'reception',name:'Reception',info:'Search existing patients, review their records, and register new patients.',sections:['Patient registration','Admissions','Assigned beds']},
+  {id:'nurse',name:'Nurse',info:'View your active ward assignments.',sections:['Overview','Safety alerts','Assigned patients','Nursing records','Discharge']},
+  {id:'doctor',name:'Doctor',info:'Review your active admissions and record fictional care notes.',sections:['Overview','Assigned patients','Clinical records','Lab results','Prescriptions','Discharge']},
+  {id:'head-nurse',name:'Head nurse',info:'Coordinate ward assignments and workload.',sections:['Overview','Bed allocation','Safety alerts','Ward staffing','Discharge']},
   {id:'lab',name:'Laboratory',info:'Enter, verify and release lab results.',sections:['Overview','Enter result','Results']},
-  {id:'pharmacy',name:'Pharmacy',info:'Review prescriptions and track stock.',sections:['Overview','Prescription queue','Inventory']},
-  {id:'patient',name:'Patient',info:'View your current admission and released records.',sections:['Overview','My admission','My observations','My lab results','My prescriptions','Medicine reminders']},
+  {id:'pharmacy',name:'Pharmacy',info:'Review prescriptions and track stock.',sections:['Overview','Inventory']},
+  {id:'patient',name:'Patient',info:'View your current admission and released records.',sections:['Overview','My admission','My observations','My lab results','My prescriptions','Medicine reminders','Discharge history']},
   {id:'admin',name:'Administrator',info:'Manage the hospital workspace.',sections:['Overview','Staff accounts','Ward configuration']},
 ];
 export const initial = {

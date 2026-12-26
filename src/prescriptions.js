@@ -5,7 +5,7 @@ import {demoMedicines} from './demoMedicines.js';
 const chart = ({patient,stayId,id}) => doc(db,'clinical',patient,'admissions',stayId,'prescriptions',id);
 const order = id => doc(db,'pharmacyOrders',id);
 
-export function issuePrescription(rx, quantity, profile, scheduledTimes=[]) {
+export function issuePrescription(rx, quantity, profile, scheduledTimes=[], patientName) {
   return runTransaction(db, async tx=>{
     const ref = chart(rx);
     const draft = (await tx.get(ref)).data();
@@ -15,7 +15,7 @@ export function issuePrescription(rx, quantity, profile, scheduledTimes=[]) {
     const issue = {status:'Issued',quantity,batch:item.batch,issuedAt:serverTimestamp()};
     tx.update(ref,{...issue,scheduledTimes});
     tx.set(order(rx.id),{...issue,id:rx.id,patient:draft.patient,stayId:draft.stayId,
-      medicine:draft.medicine,instructions:draft.instructions,issuedBy:profile.uid,issuer:profile.name});
+      medicine:draft.medicine,instructions:draft.instructions,issuedBy:profile.uid,issuer:profile.name,...(patientName?{patientName}:{})});
   });
 }
 

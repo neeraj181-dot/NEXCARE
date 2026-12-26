@@ -1,0 +1,84 @@
+.doctor-note-editor{margin:22px 0;display:grid;gap:12px}.doctor-note-editor form{max-width:none}.doctor-note-editor textarea{min-height:190px;resize:vertical;line-height:1.65}.doctor-note-editor button{min-height:44px}
+.rx-composer{display:grid;grid-template-columns:minmax(210px,.65fr) minmax(0,1.35fr);gap:18px;align-items:start;margin:18px 0;min-width:0}
+.rx-catalog,.rx-paper{border:1px solid var(--line);border-radius:10px;background:var(--paper);min-width:0}
+.rx-catalog{padding:18px;display:grid;gap:14px;position:sticky;top:12px}
+.rx-catalog p,.rx-footer p,.rx-meta small,.rx-char-count,.rx-line-index{color:var(--muted);font-size:13px;line-height:1.5}
+.rx-search{display:flex;align-items:center;gap:8px;border:1px solid var(--control-edge);border-radius:7px;padding:0 9px;background:var(--paper)}
+.rx-search input{border:0!important;min-height:44px;padding:8px 0}
+.rx-catalog-list{display:grid;gap:9px}
+.rx-medicine{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--subtle);cursor:grab;min-width:0}
+.rx-medicine strong{flex:1;overflow-wrap:anywhere;font-size:13px}
+.rx-medicine button,.rx-editor-heading button{display:inline-flex;align-items:center;gap:5px;min-height:40px}
+.rx-paper{display:grid;gap:0;max-width:none!important;padding:0;overflow:hidden}
+.rx-header{border-top:5px solid var(--accent);padding:22px;border-bottom:1px solid var(--line)}
+.rx-brand{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:15px}
+.rx-brand img{width:126px;max-width:100%}.rx-brand span{color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.04em}
+.rx-header h3{font-size:24px;letter-spacing:-.035em;margin-bottom:16px}
+.rx-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rx-meta>div{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}
+.rx-meta span{font-size:12px;font-weight:650;color:var(--muted)}
+.rx-body{padding:20px;display:grid;gap:15px;min-width:0}
+.rx-mark{font-size:30px;color:var(--accent-ink);line-height:1.2;display:flex;gap:10px;align-items:center}
+.rx-mark span{font-size:15px;letter-spacing:0;color:var(--ink)}
+.rx-dropzone{display:grid;justify-items:center;text-align:center;gap:8px;border:2px dashed var(--control-edge);border-radius:8px;padding:35px 15px;color:var(--muted)}
+.rx-dragging .rx-dropzone,.rx-dragging{border-color:var(--accent)}
+.rx-editor-row{border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;background:var(--surface)}
+.rx-editor-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rx-editor textarea{min-height:130px;line-height:1.6;resize:vertical}
+.rx-char-count{text-align:right}
+.rx-footer{padding:16px 20px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--subtle)}
+.rx-footer button{min-height:44px}
+.rx-sheets{display:grid;gap:15px;margin:18px 0;min-width:0}
+.rx-saved-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:15px;border-bottom:1px solid var(--line);padding:12px 0;min-width:0}
+.rx-saved-row:last-child{border-bottom:0}.rx-saved-row h4{font-size:18px}
+.rx-instructions{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;margin:7px 0}
+.rx-status{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.rx-order-action{min-width:0;max-width:310px}.rx-order-action form{gap:9px}.rx-order-action button{min-height:44px}
+.rx-order-action details p{font-size:12px;color:var(--muted)}
+.rx-editor button:disabled,.rx-catalog button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:1000px){.rx-composer{grid-template-columns:1fr}.rx-catalog{position:static}}
+@media(max-width:640px){.rx-meta,.rx-saved-row{grid-template-columns:1fr}.rx-order-action{max-width:none}.rx-header,.rx-body{padding:16px}.rx-footer>button{width:100%}}
+
+.rx-typed-composer{grid-template-columns:minmax(0,1fr)}
+.rx-typed-composer input[name=medicine]{min-height:44px}
+.rx-typed-composer .rx-add-row{display:inline-flex;gap:8px;align-items:center;justify-self:start;min-height:44px}
+
+.handwriting-editor{margin:16px 0}.handwriting-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.handwriting-controls p{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}.handwriting-controls>div{display:flex;gap:8px;flex-wrap:wrap}.handwriting-controls button{display:inline-flex;align-items:center;gap:6px;min-height:44px}.handwriting-controls button:disabled,.handwriting-editor button:disabled{opacity:.5;cursor:not-allowed}
+.handwriting-canvas{display:block;width:100%;height:auto;background:white;border:1px solid var(--control-edge);border-radius:5px;touch-action:none;cursor:crosshair;aspect-ratio:1000/660}
+.handwritten-result{display:block;width:100%;height:auto;background:white;border:1px solid var(--line);border-radius:5px}
+.rx-structured-details{border:1px solid var(--line);border-radius:8px;padding:15px;margin-top:20px}.rx-structured-details summary{font-weight:700;cursor:pointer}
+
+.handwriting-launcher{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px;margin:15px 0}.handwriting-launcher button{display:inline-flex;align-items:center;gap:8px;min-height:44px}.handwriting-launcher .notice{width:100%}.handwriting-launcher p{padding:4px 0 0}
+
+.pharmacy-patient{display:grid;gap:16px}.pharmacy-search{padding:22px;gap:13px}.pharmacy-search label{max-width:640px}.pharmacy-matches{display:grid;gap:8px}.pharmacy-matches>div,.pharmacy-selected{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pharmacy-matches>div{padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--subtle)}.pharmacy-matches p,.pharmacy-selected p{color:var(--muted);font-size:13px;margin-top:4px}.pharmacy-selected button{display:inline-flex;gap:8px;align-items:center;min-height:44px}.pharmacy-sheet{max-width:960px}.pharmacy-sheet .handwritten-result{max-height:none}
+
+.pharmacy-inbox{display:grid;gap:18px;min-width:0}.pharmacy-inbox-head h2{font-size:24px;letter-spacing:-.03em}.pharmacy-inbox-head p{font-size:13px;color:var(--muted);margin-top:6px}.pharmacy-inbox-search{max-width:720px;min-height:50px;background:var(--paper)}
+.pharmacy-inbox-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px;align-items:start}
+.frame .pharmacy-inbox-grid button.pharmacy-patient-card{display:grid;width:100%;min-height:200px;gap:10px;padding:18px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;text-align:left;font-weight:500;box-shadow:none;transition:border-color .15s,background .15s}
+.frame .pharmacy-inbox-grid button.pharmacy-patient-card:hover{background:var(--subtle);border-color:var(--accent);color:var(--ink);filter:none}
+.pharmacy-card-top,.pharmacy-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pharmacy-card-icon{display:grid;place-items:center;width:44px;height:44px;background:var(--accent-wash);color:var(--accent-ink);border-radius:9px}
+.pharmacy-card-id{font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:4px 8px}.pharmacy-patient-card strong{font-size:19px;letter-spacing:-.02em;overflow-wrap:anywhere}.pharmacy-patient-card p{font-size:13px;color:var(--muted)}
+.pharmacy-card-status{display:flex;gap:6px;flex-wrap:wrap}.pharmacy-card-bottom{border-top:1px solid var(--line);padding-top:12px;margin-top:4px;font-size:12px;color:var(--muted)}
+.pharmacy-card-bottom span:last-child{display:flex;align-items:center;gap:4px;font-weight:700;color:var(--accent-ink)}
+@media(prefers-reduced-motion:reduce){.frame .pharmacy-inbox-grid button.pharmacy-patient-card{transition:none}}
+
+.pharmacy-prescription-dialog{position:fixed;inset:0;margin:auto;width:min(960px,94vw);max-height:88dvh;overflow:auto;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:12px;padding:0;box-shadow:0 16px 64px #0004}.pharmacy-prescription-dialog::backdrop{background:#0008}.pharmacy-dialog-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--paper);border-bottom:1px solid var(--line);padding:18px 22px}.pharmacy-dialog-header h3{font-size:23px;letter-spacing:-.025em}.pharmacy-dialog-header p{font-size:13px;color:var(--muted);margin-top:4px}.pharmacy-dialog-header button{display:inline-flex;align-items:center;gap:7px;min-height:44px}.pharmacy-dialog-content{padding:0 20px 20px;min-width:0}.pharmacy-dialog-content .rx-sheets{margin-top:15px}@media(max-width:500px){.pharmacy-dialog-header{padding:13px}.pharmacy-dialog-content{padding:0 12px 14px}.pharmacy-prescription-dialog{width:96vw;max-height:93dvh}}
+
+.dispensing-checklist{display:grid;gap:12px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--subtle);min-width:0}.dispensing-checklist h4{font-size:16px;margin:0}.dispensing-line{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}.dispensing-line p{font-size:13px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}.dispensing-checklist>button{justify-self:start}.dispensing-form{display:grid;gap:12px;padding:12px;background:var(--paper);border-radius:8px}.dispensing-check{display:flex!important;align-items:center;gap:9px}.dispensing-check input{width:auto!important}.dispensing-actions{display:flex;gap:8px;flex-wrap:wrap}.patient-dispensing{width:100%}.dispensing-checklist .tag{white-space:nowrap}
+
+.doctor-medicine-list{display:grid;gap:12px;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--subtle)}.doctor-medicine-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,150px) auto;gap:12px;align-items:end}.doctor-medicine-list>button{justify-self:start}.doctor-medicine-list button{display:inline-flex;align-items:center;gap:8px;min-height:42px}.dispensing-checklist .dispensing-actions{margin:8px 0 12px}@media(max-width:600px){.doctor-medicine-row{grid-template-columns:1fr 1fr}.doctor-medicine-row label:first-child{grid-column:1/-1}}
+
+.dispensing-badges{display:flex;flex-direction:column;align-items:flex-end;gap:5px}.dispensing-unavailable{display:inline-block;color:#b42318;background:#fff1f0;border:1px solid #f4b3ac;padding:5px 8px;border-radius:6px;font-size:12px;font-weight:700}.dispensing-unavailable-section{display:grid;gap:10px;border:1px solid #d45848;border-radius:8px;padding:12px}.dispensing-checklist .tag.red{background:#fff1f0;color:#b42318;border:1px solid #f4b3ac}
+
+.stock-picker{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);min-width:0}.stock-picker header{display:flex;gap:12px;justify-content:space-between;align-items:start;flex-wrap:wrap}.stock-picker-columns,.stock-dropzones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.stock-picker-columns section{display:grid;gap:8px;align-content:start;max-height:310px;overflow:auto}.stock-picker-columns h5{font-size:13px;color:var(--muted);margin:0 0 4px}.frame .stock-picker button.stock-picker-card{display:grid;gap:5px;text-align:left;padding:12px;width:100%;background:var(--subtle);border:1px solid var(--line);border-radius:8px;color:var(--ink);cursor:grab;box-shadow:none}.stock-picker-card strong{font-size:14px;overflow-wrap:anywhere}.stock-picker-card span{font-size:12px;color:var(--muted)}.frame .stock-picker button.stock-picker-unavailable{background:#fff1f0;border-color:#f4b3ac;color:#b42318}.stock-picker-unavailable span{color:#b42318}.frame .stock-picker button.stock-picker-selected{outline:2px solid var(--accent);outline-offset:-2px}.frame .stock-picker button.stock-drop{display:grid;gap:6px;min-height:96px;justify-content:center;text-align:center;border:2px dashed;padding:12px;white-space:normal;border-radius:10px;box-shadow:none}.frame .stock-picker button.stock-drop-given{background:#eaf7ef;color:#17633b;border-color:#73bf94}.frame .stock-picker button.stock-drop-not-given{background:#fff1f0;color:#b42318;border-color:#df8278}.stock-drop small{font-size:11px}.stock-picker>button{justify-self:start}@media(max-width:550px){.stock-picker-columns,.stock-dropzones{grid-template-columns:1fr}}
+
+.pharmacy-prescription-dialog[open]{display:flex;flex-direction:column;width:min(1220px,96vw);height:90dvh;max-height:90dvh;overflow:hidden}.pharmacy-dialog-content{flex:1;min-height:0;overflow:auto}.pharmacy-dialog-content.pharmacy-dialog-split{display:grid;grid-template-columns:minmax(200px,260px) minmax(0,1fr);gap:16px;padding:0 16px 16px;overflow:hidden}.pharmacy-stock-sidebar{margin-top:15px;align-self:stretch;min-height:0;overflow:auto;align-content:start;border-radius:10px}.pharmacy-stock-sidebar .stock-picker-columns{grid-template-columns:minmax(0,1fr)}.pharmacy-stock-sidebar .stock-picker-columns section{max-height:none;overflow:visible}.pharmacy-dialog-split .pharmacy-sheet-stack{overflow:auto;min-width:0;padding-right:5px}.stock-destination-panel{display:grid;gap:10px}.stock-destination-panel>button{justify-self:start}.stock-destination-panel .stock-dropzones{grid-template-columns:repeat(2,minmax(0,1fr))}.frame .stock-destination-panel button.stock-drop{display:grid;gap:6px;min-height:90px;justify-content:center;text-align:center;border:2px dashed;padding:10px;white-space:normal;border-radius:10px;box-shadow:none}.frame .stock-destination-panel button.stock-drop-given{background:#eaf7ef;color:#17633b;border-color:#73bf94}.frame .stock-destination-panel button.stock-drop-not-given{background:#fff1f0;color:#b42318;border-color:#df8278}.stock-destination-panel button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:700px){.pharmacy-dialog-content.pharmacy-dialog-split{display:block;overflow:auto;padding:0 10px 12px}.pharmacy-stock-sidebar{max-height:250px}.pharmacy-dialog-split .pharmacy-sheet-stack{overflow:visible;padding:0}.pharmacy-prescription-dialog[open]{height:93dvh;max-height:93dvh}}
+
+.frame .stock-destination-panel button.stock-drop{width:100%;justify-self:stretch;min-width:0}
+
+.stock-destination-column{display:grid;gap:9px;align-content:start;padding:8px;border-radius:10px;border:1px solid var(--line);min-width:0}.stock-destination-column.given-column{border-color:#73bf94}.stock-destination-column.not-given-column{border-color:#df8278}.stock-draft-card{display:grid;gap:8px;padding:10px;background:var(--paper);border:1px solid var(--line);border-radius:7px;min-width:0}.stock-draft-card>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;gap:7px;align-items:center}.stock-draft-card strong{overflow-wrap:anywhere}.stock-draft-card .dispensing-actions{margin:0}.stock-destination-column .dispensing-line{flex-wrap:wrap}.stock-destination-column .dispensing-badges{align-items:flex-start}.stock-destination-column .dispensing-actions{margin-bottom:7px}
+
+.dispensing-submit-form{display:grid;gap:12px}.stock-draft-card label{display:grid;gap:4px;min-width:0;font-size:12px}.stock-draft-card textarea{min-height:58px;resize:vertical}.stock-draft-card input,.stock-draft-card select,.stock-draft-card textarea{min-width:0;max-width:100%}.stock-submit-footer{display:grid;gap:10px;padding:14px;border-top:1px solid var(--line);background:var(--paper);border-radius:9px}.stock-submit-footer>p{font-size:13px;color:var(--muted)}.stock-submit-footer>button{justify-self:end;min-height:45px}.stock-submit-footer .dispensing-check{font-size:13px}
+
+.frame .stock-submit-footer button:disabled{opacity:.5;cursor:not-allowed;filter:none}
