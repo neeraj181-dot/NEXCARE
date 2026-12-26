@@ -101,7 +101,7 @@ function Registration({ s, update, openQueue, staffId }) {
   }
   const [searchText, setSearchText] = useState('');
   const [query, setQuery] = useState('');
-  const [showAll, setShowAll] = useState(true);
+  const [showAll, setShowAll] = useState(false);
   const [page, setPage] = useState(0);
   const matches = query ? s.patients.filter(p => matchesSearch(p, query)) : [];
   const listed = showAll ? [...s.patients].reverse() : matches;
@@ -116,7 +116,7 @@ function Registration({ s, update, openQueue, staffId }) {
   function search(event) {
     event.preventDefault();
     const term = normalize(searchText);
-    setShowAll(!term); setPage(0); setQuery(term);
+    setShowAll(false); setPage(0); setQuery(term);
     report(term ? '' : 'Enter a patient name, hospital ID or phone number.');
   }
 
@@ -217,15 +217,15 @@ function Registration({ s, update, openQueue, staffId }) {
           <form onSubmit={search} className="reg-form">
             <Field label="Patient name, hospital ID or phone number">
               <input name="id" type="search" required value={searchText} placeholder="Name, P-1001 or phone"
-                onChange={event => {setSearchText(event.target.value);setQuery('');setShowAll(true);setPage(0);report('');}} />
+                onChange={event => {setSearchText(event.target.value);setQuery('');setShowAll(false);setPage(0);report('');}} />
             </Field>
             <button><Search size={17} aria-hidden="true"/> Search patient</button>
           </form>
-          {!showAll && query && <div className="reg-browse"><div><strong>Patient directory</strong><p>Browse all saved records and select a patient.</p></div>
-            <button type="button" className="outline" onClick={() => {setShowAll(true);setSearchText('');setQuery('');setPage(0);report('');}}>
-              <UsersRound size={17} aria-hidden="true"/>View all patients
+          <div className="reg-browse"><div><strong>Patient directory</strong><p>Browse all saved records and select a patient.</p></div>
+            <button type="button" className="outline" aria-expanded={showAll} onClick={() => {setShowAll(!showAll);setSearchText('');setQuery('');setPage(0);report('');}}>
+              <UsersRound size={17} aria-hidden="true"/>{showAll ? 'Hide all records' : 'View all records'}
             </button>
-          </div>}
+          </div>
         </section>
       {(showAll || query) && <section className="reg-card reg-directory" aria-label={showAll ? 'All patient records' : 'Search results'}>
         <div className="reg-card-heading"><span className="reg-icon"><UsersRound size={23} aria-hidden="true"/></span><div><h3>{showAll ? 'All patient records' : 'Search results'}</h3><p>{listed.length} {listed.length === 1 ? 'record' : 'records'}</p></div></div>
@@ -264,7 +264,7 @@ function Registration({ s, update, openQueue, staffId }) {
           <div><dt>Contact phone</dt><dd>{patient.phone || 'Not recorded'}</dd></div>
           <div><dt>Email</dt><dd>{patient.email || 'Not recorded'}</dd></div>
         </dl>}
-        <button className="outline" onClick={() => {select('');report('');setQuery('');setSearchText('');setShowAll(true);setPage(0);}}>
+        <button className="outline" onClick={() => {select('');report('');setQuery('');setSearchText('');setShowAll(false);setPage(0);}}>
           <ArrowLeft size={17} aria-hidden="true"/> Find another patient
         </button>
       </section>
