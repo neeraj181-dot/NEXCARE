@@ -4,7 +4,7 @@ Reception, Head Nurse, Nurse, Doctor, Pharmacy and Patient use local Firebase Au
 
 ## Daily startup and shutdown
 
-Use the saved-data launcher below for project `demo-nexcare3`. It uses Firebase CLI 15.0.0, checks Auth (9099), Firestore (8080), the hub (14410) and Emulator UI (14000), imports the latest working export and gives each shutdown a new destination. Do not run a raw `firebase emulators:start` command. It can start an empty session without automatic saving.
+Use the saved-data launcher below for project `demo-nexcare3`. It uses Firebase CLI 15.0.0, checks Auth (9099), Firestore (8080), the hub (14410) and Emulator UI (14000), imports the newest verified working export or snapshot and gives each shutdown a new destination. Do not run a raw `firebase emulators:start` command. It can start an empty session without automatic saving.
 
 PowerShell terminal 1:
 ```
@@ -16,7 +16,7 @@ Wait for **NexCare ready** after the Firebase banner. **NexCare already running*
 cd D:\NEXCARE3
 npm run dev
 ```
-Open http://127.0.0.1:5173/ and select **Get Started**. Use the prefilled local credentials for Reception and Head Nurse. Use **All portals** to sign out between roles.
+Open http://127.0.0.1:5173/ and select **Get Started**. Enter the locally provisioned credentials for Reception and Head Nurse. Use **All portals** to sign out between roles.
 
 Only for a new installation with no working data or snapshots, explicitly run `npm run firebase:new` instead of `npm run firebase:start`. This starts an empty local suite and provisions the fictional accounts once. Do not seed during a normal restart. If an export is incomplete, preserve it and choose a known-good snapshot below.
 
@@ -24,14 +24,14 @@ Only for a new installation with no working data or snapshots, explicitly run `n
 
 - **Unavailable** means the local services have not answered. Check terminal 1 and wait for the NexCare readiness message. Start the saved-data launcher if it is stopped.
 - **Empty, incomplete or incompatible** means the local checks could not verify a matching project and demo records. If a session contains edits, snapshot it before stopping. If the snapshot command refuses the session, keep it running until its data can be backed up from the owning project. Stop only a verified conflicting session using Ctrl+C in its terminal. Keep the configured ports.
-- **Wrong portal** means authentication succeeded but the role did not match. Choose the correct portal. **Check your demo email and password** means authentication failed. Doctor A uses `doctor-a@nexcare.example` with `nexcare-dr-a`. Reception's password is different.
+- **Wrong portal** means authentication succeeded but the role did not match. Choose the correct portal. **Check your demo email and password** means authentication failed. Use the locally provisioned password for the selected fictional account.
 - The development server checks Firebase at startup and again at sign-in. After upgrading from an older Vite process, restart Vite once with `npm run dev` to enable the new checks. The endpoint returns only readiness status. Standalone static builds do not run this development middleware.
 
 Stop Vite in terminal 2. In terminal 1 press **Ctrl+C once**. Wait for **Export complete** and shutdown to finish. Windows may report an interrupted process even after a successful export. If needed, run `node scripts/firebase-data.mjs start` directly in PowerShell for the same startup without the outer npm process. Closing the window, pressing Ctrl+C twice or losing power can lose unsaved changes.
 
 ## Private snapshots and recovery
 
-While the emulators are running, pause edits and run `npm run firebase:snapshot` from a separate terminal in this project. Wait for **Saved Auth and Firestore snapshot**. If the CLI times out, retry and keep both folders. Each snapshot gets a unique name. Manual snapshots are separate from the latest working export.
+While the emulators are running, pause edits and run `npm run firebase:snapshot` from a separate terminal in this project. Wait for **Saved Auth and Firestore snapshot**. If the CLI times out, retry and keep both folders. Each snapshot gets a unique name. The launcher also checkpoints automatically every 30 seconds after Firebase is ready. If Windows blocks the final export rename, the launcher copies the exact temporary export and verifies its files. The next startup selects the most recent valid backup. Do not force-close the terminal: a hard interruption can lose changes since the last completed checkpoint.
 
 Keep `.firebase-local` private. It contains Auth credentials and Firestore data. Both it and temporary `firebase-export-*` folders are Git-ignored. These local copies do not protect against disk failure.
 
@@ -43,24 +43,28 @@ Get-ChildItem .firebase-local\working -Directory
 npm run firebase:start -- snapshots/REPLACE_WITH_FOLDER_NAME
 ```
 
-Use `working/REPLACE_WITH_FOLDER_NAME` for an earlier shutdown export. Keep Auth and Firestore together so staff IDs still match. Verify a login and a known record before editing. Ctrl+C writes a new working export and leaves the source untouched. The next normal startup uses that new export. To return to the previous session, explicitly select its saved folder the same way.
+Use `working/REPLACE_WITH_FOLDER_NAME` for an earlier shutdown export. Keep Auth and Firestore together so staff IDs still match. Verify a login and a known record before editing. Ctrl+C writes a new working export and leaves the source untouched. The next normal startup uses the newest complete export or snapshot. To return to the previous session, explicitly select its saved folder the same way.
 
 ## Local workflow
 
-For Nurse A through J, replace the lowercase letter in both `nurse-a@nexcare.example` and `nexcare-a`. Ward A has A, B, D and G. Ward B has C, E and H. ICU has F, I and J.
+Fresh fictional emulator accounts use passwords derived from a private seed secret, never committed to this repository. Set a strong secret in your private PowerShell terminal before running the new-installation seed. Keep it out of files and repositories. Do not reseed an existing export using a different secret.
 
-For Doctor A, B or C, use `doctor-a@nexcare.example` and `nexcare-dr-a`, changing the lowercase letter in both. Doctors start without assignments. No ward-wide access is granted.
+```powershell
+$env:NEXCARE_SEED_SECRET = Read-Host 'Enter your private local test seed secret (16+ characters)'
+npm run firebase:new
+```
 
-Pharmacist A uses `pharmacist-a@nexcare.example` and `nexcare-rx-a`. Pharmacist B uses `pharmacist-b@nexcare.example` and `nexcare-rx-b`.
+For a fresh seed, get the password of a particular fictional account locally in a terminal with the same secret set:
+
+```powershell
+node scripts/local-demo-password.mjs nurse-a@nexcare.example
+```
+
+Use reception@nexcare.example, head-nurse@nexcare.example, nurse-a through nurse-j, doctor-a through doctor-c, pharmacist-a or pharmacist-b, and patient-a or patient-b with the corresponding local password. Patient test records are synthetic fixtures only. Existing exports retain their previously provisioned credentials; no reset or reseed is required to restart them. The web client never includes seed secrets or prefilled passwords.
 
 ## Patient access
 
-| Fictional registration | Demo email | Demo password |
-|---|---|---|
-| P-1001 · Sample Patient 01 | patient-a@nexcare.example | nexcare-pt-a |
-| P-1002 · Sample Patient 02 | patient-b@nexcare.example | nexcare-pt-b |
-
-When upgrading an older export, run `npm run firebase:seed` once after the persistent emulator starts. The trusted local script verifies the two sample registrations and links each account UID to its own patient ID. It preserves the existing demo credentials. Patients can sign in with their hospital-issued ID or their existing account email.
+Patients sign in using their linked fictional account email or hospital ID. New patients receive a separate account activation flow.
 
 ### First-time patient activation
 
@@ -120,22 +124,34 @@ The Doctor Portal does not authorize these manual requests electronically. The p
 
 ## Nurse ward safety demo
 
-Start the saved-data emulator and frontend as described above. The bridge uses the older detector's existing Python environment and model files in place. Recorded replay does not open a camera. Neither mode displays, saves, or uploads frames, or uses OCR or patient identity.
+Start the saved-data emulator and frontend as described above. The bridge runs as a separate Python process using the copied project-relative detector environment and existing trained model weights (`yolo11n-pose.pt` and `fall_pose_model.pt`) in `.\Ai patient recognitation`. Recorded replay does not open a camera. Neither mode displays, saves, or uploads frames, or uses OCR, face recognition, or patient identity. All alerts are fictional local demo events requiring human verification.
+
+Run the recorded fictional video test using the project launcher or PowerShell command:
 
 ```powershell
-$detector = 'D:\NEXCARE FRONTEND\Ai patient recognitation'
-& "$detector\.venv\Scripts\python.exe" -B scripts/fall-alert-bridge.py --source demo-a --video "$detector\videos\Actor_falling_in_hospital_ward_aa656199.mp4"
+cd D:\NEXCARE3
+npm run ai:recorded
 ```
 
-Open the Nurse Portal as Nurse A and choose **Safety alerts**. `demo-a` maps to Ward A, `demo-b` to Ward B, and `demo-icu` to ICU. The overview shows the count among the latest 50 alerts for the signed-in nurse's ward. The page distinguishes recorded replay, live camera tests, and disconnected monitoring. The source holds one lease per ward, clears it on exit, and stops being shown as active within 15 seconds after loss of the heartbeat. Acknowledgment records that a nurse saw the alert.
-
-For a controlled staged test only, explicitly select a local camera index. The example uses index `0`. Run the recorded test first if the intended camera index is unknown. Stop with Ctrl+C. The live path suppresses repeated track alerts and uses a 12-second ward cooldown. Physical camera capture has not been verified.
+Or invoke the Python bridge directly with project-relative paths (note `--detector-dir` now defaults to `.\Ai patient recognitation` and can still be overridden explicitly):
 
 ```powershell
-& "$detector\.venv\Scripts\python.exe" -B scripts/fall-alert-bridge.py --source demo-a --camera-index 0
+cd D:\NEXCARE3
+$detector = '.\Ai patient recognitation'
+& "$detector\.venv\Scripts\python.exe" -B scripts/fall-alert-bridge.py --detector-dir "$detector" --source demo-a --video "$detector\videos\Actor_falling_in_hospital_ward_aa656199.mp4"
 ```
 
-To try the same Firestore and dashboard path without running the model, send a synthetic event. Repeating the command with the same `$event` keeps one alert and preserves its acknowledgment. Replaying the same clip also deduplicates its detected episodes within that ward.
+Open the Nurse Portal as Nurse A (or Head Nurse → Safety alerts) and choose **Safety alerts**. `demo-a` maps to Ward A, `demo-b` to Ward B, and `demo-icu` to ICU (`--source demo-b` or `--source demo-icu`). The overview shows the count among the latest 50 alerts for the signed-in nurse's ward. The page distinguishes recorded replay, live camera tests, and disconnected monitoring. The source holds one lease per ward, clears it on exit, and stops being shown as active within 15 seconds after loss of the heartbeat. Acknowledgment records that a ward nurse saw the alert.
+
+For an opt-in controlled staged test only (when ready to show a prerecorded clip or safe demonstration to the camera; never ask anyone to physically fall), explicitly select a local camera index and confirm. Add `--preview` to open a local OpenCV preview window on the same stream (shows live frame, detector overlays, ward, monitoring/possible-fall status, and confirmed alert result; press `Q`, `Esc`, close the window, or `Ctrl+C` to stop and release the camera).
+
+```powershell
+node scripts/run-fall-detector.mjs webcam --confirm-webcam --source demo-a --camera-index 0 --preview
+# or via npm:
+node scripts/run-fall-detector.mjs webcam --confirm-webcam --source demo-a --camera-index 0 --preview
+```
+
+To try the same Firestore and dashboard path without running the model, send a synthetic event. Repeating the command with the same `$event` keeps one alert and preserves its acknowledgment. Replaying the same clip also deduplicates its detected episodes by clip hash (`Already recorded: ...`) within that ward.
 
 ```powershell
 $event = [guid]::NewGuid()

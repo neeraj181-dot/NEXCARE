@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  BedDouble, BellRing, Building2, CalendarClock, ClipboardList, Contact,
+  BedDouble, BellRing, Building2, ClipboardList, Contact,
   FilePlus2, FlaskConical, HeartPulse, History, Package, Pill, TestTube2,
   UserPlus, Users,
 } from 'lucide-react';
@@ -25,7 +25,6 @@ const pageIcon = {
   'my-admission': ClipboardList,
   'my-observations': HeartPulse,
   'my-prescriptions': Pill,
-  'medicine-reminders': CalendarClock,
   'staff-accounts': Contact,
   'ward-configuration': Building2,
 };

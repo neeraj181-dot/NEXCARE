@@ -1,33 +1,4 @@
 # NEXCARE 🏥
-
-## NexCare  · Current local prototype
-
-Six portals share local Firebase Authentication and Firestore. Reception records a manual admission instruction. Head Nurse verifies placement, admits the patient to a ready bed and records nurse and treating doctor assignments. Nurses record vital signs. Doctors release measurements, add notes and issue fictional prescriptions. Pharmacy dispenses against inventory. Patients can review their own released records, download prescription PDFs and see scheduled nurse administration times.
-
-Laboratory and Administrator remain previews. This local academic prototype has no live detector, camera, OTP, external notifications or cloud deployment. Use fictional records only. The original project overview below describes broader goals and an earlier setup. No cloud configuration is needed here.
-
-### Run locally
-
-Use Node.js 22, npm and Java 21. From the repository root, install dependencies and start the emulators in one terminal.
-
-```sh
-npm ci
-npm run firebase:start
-```
-
-Once the emulators are ready, open a second terminal in the repository root.
-
-```sh
-npm run firebase:seed
-npm run dev
-```
-
-Open [NexCare](http://127.0.0.1:5173/) and follow the [local guide](FIREBASE-LOCAL.md) for demo accounts, workflows and snapshots. Press Ctrl+C once and wait for the emulator export before closing the terminal.
-
----
-
-## Original project overview
-
 ### Smart Inpatient Management System with AI-Based Fall Detection
 
 NEXCARE is a smart hospital inpatient management system designed to simplify patient management, improve hospital workflows, and enhance patient safety through AI-powered fall detection.

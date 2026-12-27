@@ -18,7 +18,7 @@ export function MedicinePlanEditor({rows,setRows,noMedicines,setNoMedicines}){
 export function DischargeMedicines({medications}){
  return <section className="discharge-plan"><h3>Doctor-approved home medicines</h3>
  {medications===undefined?<p className="empty">This older discharge has no separate medication list. Confirm instructions with your clinician.</p>:!medications.length?<p>No home medicines prescribed in this discharge plan.</p>:
- <Table headers={['Medicine','Dose / route','Timing','Duration','Instructions']} rows={medications.map(m=>[m.name,m.dose,m.timing,m.duration,m.instructions||'-'])}/>}</section>;
+ <Table headers={['Medicine','Dose / route','Timing','Duration','Instructions']} rows={medications.map(m=>[m.name,m.dose,m.timing,m.duration,m.instructions||'—'])}/>}</section>;
 }
 export function DischargeProgress({status}){
  const level={authorized:1,ready:2,discharged:3}[status]??0;

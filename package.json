@@ -12,7 +12,9 @@
     "firebase:seed": "node scripts/seed-firebase.mjs",
     "firebase:start": "node scripts/firebase-data.mjs start",
     "firebase:new": "node scripts/firebase-data.mjs new",
-    "firebase:snapshot": "node scripts/firebase-data.mjs snapshot"
+    "firebase:snapshot": "node scripts/firebase-data.mjs snapshot",
+    "ai:recorded": "node scripts/run-fall-detector.mjs recorded",
+    "ai:webcam": "node scripts/run-fall-detector.mjs webcam"
   },
   "dependencies": {
     "firebase": "12.6.0",

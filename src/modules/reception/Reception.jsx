@@ -38,6 +38,7 @@ function patientLabel(state, id) {
 }
 
 function nextId(patients) {
+  if (patients.length >= 100) throw Error('The local registry has reached its 100-patient limit. Contact the project operator.');
   const numbers = patients.map(p => Number(p.id.replace(/^P-/, '')) || 0);
   return 'P-' + (Math.max(1000, ...numbers) + 1);
 }
@@ -57,6 +58,14 @@ function matchesSearch(patient, query) {
 function duplicate(patients, details) {
   return patients.some(p => normalize(p.name) === normalize(details.name) &&
     (Number(p.age) === Number(details.age) || digits(p.phone) === digits(details.phone)));
+}
+
+function registrationError(error) {
+  if (error.code === 'permission-denied') return 'The patient was not saved. Check your Reception access and registry limits.';
+  if (['unavailable','deadline-exceeded','failed-precondition'].includes(error.code)) {
+    return 'The patient could not be saved to Firebase. Check the connection, then search again before retrying.';
+  }
+  return error.message || 'Could not save patient. Search again before retrying.';
 }
 
 function Overview({ s }) {
@@ -108,6 +117,9 @@ function Registration({ s, update, openQueue, staffId }) {
   const lastPage = Math.max(0, Math.ceil(listed.length / 10) - 1);
   const displayPage = Math.min(page, lastPage);
   const [message, report] = useState('');
+  const [formError, setFormError] = useState('');
+  const [invalid, setInvalid] = useState('');
+  const [saving, setSaving] = useState(false);
   const [emergencyId, setEmergencyId] = useState('');
   const patient = s.patients.find(p => p.id === selected);
   const bed = occupiedBy(s, selected);
@@ -122,46 +134,55 @@ function Registration({ s, update, openQueue, staffId }) {
 
   async function register(event) {
     event.preventDefault();
+    if (saving) return;
+    const form = event.currentTarget;
     const data = field(event);
     const details = { name: data.name.trim(), age: data.age, phone: data.phone.trim(), gender: data.gender || 'Unspecified' };
-    if (!details.name || !/^\+?[\d ()-]+$/.test(details.phone) ||
-        !/^\d{7,15}$/.test(details.phone.replace(/\D/g, ''))) {
-      report('Enter a name and a contact number with 7 to 15 digits.');
-      return;
+    function reject(name, message) {
+      setInvalid(name);
+      setFormError(message);
+      form.elements.namedItem(name)?.focus();
+    }
+    report('');
+    if (!details.name || details.name.length > 80) return reject('name', 'Enter a full name of up to 80 characters.');
+    if (form.elements.namedItem('age').matches(':invalid')) return reject('age', 'Enter a whole-number age from 0 to 120.');
+    if (!/^\+?[\d ()-]+$/.test(details.phone) || !/^\d{7,15}$/.test(digits(details.phone))) {
+      return reject('phone', 'Enter a contact number with 7 to 15 digits.');
     }
     const email = data.email.trim().toLowerCase();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      report('Enter a valid email address for Patient Portal activation.');
-      return;
+    if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      return reject('email', 'Enter a valid email address for Patient Portal activation.');
     }
     if (email) details.email = email;
-    if (duplicate(s.patients, details)) {
-      report('Possible duplicate. Review the matching records before continuing.');
-      select('');
-      setShowAll(false); setPage(0); setSearchText(details.name);
-      setQuery(normalize(details.name));
-      return;
+    setSaving(true); setFormError(''); setInvalid('');
+    try {
+      const temporaryId = patient?.temporary ? patient.id : '';
+      const id = await update(patients => {
+        if (duplicate(patients, details)) {
+          throw Object.assign(Error('Possible duplicate. Review the matching records before continuing.'), {code:'duplicate-patient'});
+        }
+        if (email && patients.some(p => p.id !== temporaryId && p.email?.trim().toLowerCase() === email)) {
+          throw Error('That email is already registered to a patient.');
+        }
+        if (temporaryId && !patients.some(p => p.id === temporaryId && p.temporary)) {
+          throw Error('The temporary record changed. Search for it again.');
+        }
+        const id = temporaryId || nextId(patients);
+        return {id, patients:temporaryId
+          ? patients.map(p => p.id === id ? {...p, ...details, temporary:false} : p)
+          : [...patients, {id, ...details}]};
+      });
+      if (temporaryId) setEmergencyId(id);
+      select(id);
+      report('Registered ' + id);
+    } catch(error) {
+      if (error.code === 'duplicate-patient' && !patient) {
+        setShowAll(false); setPage(0); setSearchText(details.name); setQuery(normalize(details.name));
+      }
+      setFormError(registrationError(error));
+    } finally {
+      setSaving(false);
     }
-    const id = patient?.temporary ? patient.id : nextId(s.patients);
-    try { await update(state => {
-      if (email && state.patients.some(p => p.id !== id && p.email?.trim().toLowerCase() === email)) {
-        throw new Error('That email is already registered to a patient.');
-      }
-      if (duplicate(state.patients, details) || (!patient?.temporary && state.patients.some(p => p.id === id))) {
-        throw new Error('The patient list changed. Search again before registering.');
-      }
-      if (patient?.temporary && !state.patients.some(p => p.id === id && p.temporary)) {
-        throw new Error('The temporary record changed. Search for it again.');
-      }
-      const patients = patient?.temporary
-        ? state.patients.map(p => p.id === id ? { ...p, ...details, temporary: false } : p)
-        : [...state.patients, { id, ...details }];
-      return { ...state, patients };
-    });
-    if (patient?.temporary) setEmergencyId(id);
-    select(id);
-    report('Registered ' + id);
-    }catch(e){report(e.message||'Could not save patient.');}
   }
 
   async function record(event) {
@@ -180,27 +201,37 @@ function Registration({ s, update, openQueue, staffId }) {
   }
 
   async function temporaryRecord() {
-    const id = nextId(s.patients);
-    const temporary = { id, name: 'Unidentified patient ' + id, temporary: true };
-    try { await update(state => state.patients.some(p=>p.id===id)?state:({ ...state, patients: [...state.patients, temporary] }));
-    select(id);
-    report('Temporary ID ' + id + '. Search this ID later to complete identification.');
-    }catch(e){report(e.message||'Could not save emergency record.');}
+    if (saving) return;
+    setSaving(true); setFormError(''); setInvalid(''); report('');
+    try {
+      const id = await update(patients => {
+        const id = nextId(patients);
+        return {id, patients:[...patients, {id, name:'Unidentified patient '+id, temporary:true}]};
+      });
+      select(id);
+      report('Temporary ID ' + id + '. Search this ID later to complete identification.');
+    } catch(error) {
+      report(registrationError(error));
+    } finally {
+      setSaving(false);
+    }
   }
 
-  const registrationForm = (!patient || patient.temporary) && <form onSubmit={register} className="reg-form">
-    <Field label="Full name"><input name="name" required maxLength={80} placeholder="Enter full name" /></Field>
+  const registrationForm = (!patient || patient.temporary) && <form onSubmit={register} noValidate className="reg-form"
+    onChange={() => {setFormError('');setInvalid('');}}>
+    <Field label="Full name"><input name="name" required maxLength={80} aria-invalid={invalid==='name'} placeholder="Enter full name" /></Field>
     <div className="reg-fields">
-      <Field label="Age"><input name="age" type="number" min="0" max="120" required placeholder="Years" /></Field>
+      <Field label="Age"><input name="age" type="number" min="0" max="120" required aria-invalid={invalid==='age'} placeholder="Years" /></Field>
       <Field label="Gender (optional)">
         <select name="gender"><option>Unspecified</option><option>Female</option><option>Male</option><option>Other</option></select>
       </Field>
     </div>
-    <Field label="Contact phone"><input name="phone" type="tel" required maxLength={24} placeholder="Enter contact number" /></Field>
+    <Field label="Contact phone"><input name="phone" type="tel" required maxLength={24} aria-invalid={invalid==='phone'} placeholder="Enter contact number" /></Field>
     <Field label="Email for Patient Portal activation (optional)">
-      <input name="email" type="email" autoComplete="email" maxLength={254} placeholder="patient@example.com" />
+      <input name="email" type="email" autoComplete="email" maxLength={254} aria-invalid={invalid==='email'} placeholder="patient@example.com" />
     </Field>
-    <button>{patient ? 'Complete identification' : 'Register patient'}</button>
+    {formError && <p role="alert" className="notice">{formError}</p>}
+    <button type="submit" disabled={saving}>{saving?'Saving…':patient?'Complete identification':'Register patient'}</button>
   </form>;
 
   return <section className="reg-workspace" aria-label="Patient registration">
@@ -252,7 +283,7 @@ function Registration({ s, update, openQueue, staffId }) {
         </section>
       </div>
       <section className="reg-emergency"><AlertCircle size={23} aria-hidden="true"/><div><h3>Emergency admission</h3><p>Emergency care can begin immediately. If identity is unknown, use one temporary ID until details are available.</p></div>
-        <button type="button" className="outline" onClick={temporaryRecord}>Create emergency ID</button>
+        <button type="button" className="outline" onClick={temporaryRecord} disabled={saving}>Create emergency ID</button>
       </section>
     </> : <>
       <section className="reg-card reg-saved">
@@ -264,7 +295,7 @@ function Registration({ s, update, openQueue, staffId }) {
           <div><dt>Contact phone</dt><dd>{patient.phone || 'Not recorded'}</dd></div>
           <div><dt>Email</dt><dd>{patient.email || 'Not recorded'}</dd></div>
         </dl>}
-        <button className="outline" onClick={() => {select('');report('');setQuery('');setSearchText('');setShowAll(false);setPage(0);}}>
+        <button className="outline" disabled={saving} onClick={() => {select('');report('');setFormError('');setInvalid('');setQuery('');setSearchText('');setShowAll(false);setPage(0);}}>
           <ArrowLeft size={17} aria-hidden="true"/> Find another patient
         </button>
       </section>
@@ -361,3 +392,5 @@ export function Reception({ s, update, staffId }) {
       return <Overview s={s} />;
   }
 }
+
+

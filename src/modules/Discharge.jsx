@@ -16,7 +16,7 @@ function useProgress(patient,stayId) {
 
 export function DischargeStatus({patient,stayId}) {
   const {progress,error}=useProgress(patient,stayId);
-  return error?'Status unavailable':progress===undefined?'Checking discharge status.':
+  return error?'Status unavailable':progress===undefined?'Checking discharge status…':
     ({authorized:'Awaiting nursing readiness',ready:'Nursing readiness recorded',discharged:'Discharged'}[progress?.status] ?? 'In care');
 }
 
@@ -25,10 +25,10 @@ function AuthorizedInstructions({patient,stayId}) {
   useEffect(()=>onSnapshot(summaryRef(patient,stayId),{includeMetadataChanges:true},snap=>{
     if(!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) setRecord(snap.data() ?? null);
   },()=>setRecord(null)),[patient,stayId]);
-  if(record===undefined) return <p role="status">Loading authorized instructions.</p>;
+  if(record===undefined) return <p role="status">Loading authorized instructions…</p>;
   if(!record) return <Notice>Authorized instructions unavailable.</Notice>;
   return <details>
-    <summary>Read the clinician's discharge instructions</summary>
+    <summary>Read the clinician’s discharge instructions</summary>
     <h3>Discharge summary</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{record.summary}</p>
     <DischargeMedicines medications={record.medications}/>
     <h3>Follow-up instructions</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{record.followUp}</p>
@@ -59,12 +59,12 @@ function Review({admission,profile,role}) {
     } finally {setBusy(false);}
   }
   if(error) return <Notice>Discharge status unavailable.</Notice>;
-  if(progress===undefined) return <p role="status">Checking discharge status.</p>;
+  if(progress===undefined) return <p role="status">Checking discharge status…</p>;
   const nurseReady=progress?.status==='ready' && progress.readyBy===admission.request?.nurseUid;
   return <>
     <DischargeProgress status={nurseReady?'ready':progress?.status==='ready'?'authorized':progress?.status}/>
-    <p className="empty">{progress ? 'Doctor authorized � '+progress.authorizedAt.toDate().toLocaleString() : 'Awaiting assigned doctor authorization.'}
-      {progress?.readyAt && ' � Nursing readiness recorded '+progress.readyAt.toDate().toLocaleString()}</p>
+    <p className="empty">{progress ? 'Doctor authorized · '+progress.authorizedAt.toDate().toLocaleString() : 'Awaiting assigned doctor authorization.'}
+      {progress?.readyAt && ' · Nursing readiness recorded '+progress.readyAt.toDate().toLocaleString()}</p>
     {role==='doctor' && !progress && <form onSubmit={save}>
       <Field label="Discharge summary"><textarea name="summary" required maxLength={1200} rows={4}/></Field>
       <Field label="Follow-up instructions"><textarea name="followUp" required maxLength={1000} rows={3}/></Field>

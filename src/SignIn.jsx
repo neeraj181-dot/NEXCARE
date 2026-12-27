@@ -45,7 +45,7 @@ export default function SignIn({ role }) {
     let email=fields.email.value.trim().toLowerCase();
     let password=fields.password.value;
     if(demo && !email && !password) [email,password]=demo;
-    if(!email || !password){setError('Enter both your email or ID and password, or leave both empty for local demo sign-in.');return;}
+    if(!email || !password){setError('Enter both your email or ID and password.');return;}
     if(role.id==='reception'||role.id==='head-nurse'||individual){
       setBusy(true);setError('');
       let signedIn=false;
@@ -81,11 +81,8 @@ export default function SignIn({ role }) {
       }finally{setBusy(false)}
       return;
     }
-    if (fields.email.value !== demoId || fields.password.value !== 'nexcare') {
-      setError('Use '+demoId+' with the password nexcare.');
-      return;
-    }
-    location.hash = '/' + role.id + '/overview';
+    setError('This portal is not enabled. Sign in to one of the six provisioned portals.');
+    return;
   }
 
   return (

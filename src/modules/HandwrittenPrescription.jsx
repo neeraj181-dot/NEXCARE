@@ -115,6 +115,9 @@ function HandwrittenDownload({row,rows,profile,stayId}){
 }
 export function PatientHandwrittenSheets({profile,stayId}){
   const {rows,error}=useSheets(profile.patient,stayId,true);
-  return error?<Notice>Handwritten prescription history unavailable.</Notice>:rows?.length?<div className="rx-sheets"><div><HandwrittenDownload rows={rows} profile={profile} stayId={stayId}/></div>{rows.map(row=><WrittenSheet key={row.id} row={row} patientName={profile.name}
-    footer={<><PatientDispensingStatus sheetId={row.id} medicines={row.medicines}/><HandwrittenDownload row={row} profile={profile} stayId={stayId}/></>}/>)}</div>:null;
+  if(error) return <Notice>Handwritten prescription history unavailable.</Notice>;
+  if(!rows) return <p role="status">Loading signed prescriptions…</p>;
+  if(!rows.length) return <p className="empty">No signed handwritten prescriptions for this admission.</p>;
+  return <div className="rx-sheets"><div><HandwrittenDownload rows={rows} profile={profile} stayId={stayId}/></div>{rows.map(row=><WrittenSheet key={row.id} row={row} patientName={profile.name}
+    footer={<><PatientDispensingStatus sheetId={row.id} medicines={row.medicines}/><HandwrittenDownload row={row} profile={profile} stayId={stayId}/></>}/>)}</div>;
 }

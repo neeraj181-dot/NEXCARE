@@ -1,3 +1,4 @@
+import {demoPassword} from './local-demo-password.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
@@ -28,7 +29,7 @@ try{
  async function token(role) {
    const response = await fetch('http://127.0.0.1:'+(patientTest?19099:9099)+'/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-local-only',{
      method:'POST', headers:{'Content-Type':'application/json'},
-     body:JSON.stringify({email:role+'@nexcare.example',password:role.startsWith('patient-')?'nexcare-pt-'+role.at(-1):role.startsWith('pharmacist-')?'nexcare-rx-'+role.at(-1):role.startsWith('doctor-')?'nexcare-dr-'+role.at(-1):role.startsWith('nurse-')?'nexcare-'+role.at(-1):'nexcare',returnSecureToken:true})
+     body:JSON.stringify({email:role+'@nexcare.example',password:demoPassword(role+'@nexcare.example'),returnSecureToken:true})
    });
    assert(response.ok);
    return response.json();
@@ -45,7 +46,7 @@ try{
    await run('document.querySelector(\'.portal-card[href="#/patient/login"]\').click()');
    await has('assigned patient demo account');
    await fill('#email','patient-'+letter+'@nexcare.example');
-   await fill('#password','nexcare-pt-'+letter);
+   await fill('#password',demoPassword('patient-'+letter+'@nexcare.example'));
    await click('Sign in');
    await has(patient);
  }
@@ -149,7 +150,7 @@ try{
      await run('document.querySelector(\'.portal-card[href="#/doctor/login"]\').click()');
      await has('assigned doctor demo account');
      await fill('#email',actor.email);
-     await fill('#password','nexcare-dr-'+actor.email[7]);
+     await fill('#password',demoPassword(actor.email));
      await click('Sign in');
      await has(actor.email);
      await menu('Clinical records');
@@ -262,7 +263,7 @@ try{
    await run('document.querySelector(\'.portal-card[href="#/pharmacy/login"]\').click()');
    await has('assigned pharmacy demo account');
    await fill('#email',pharm.email);
-   await fill('#password','nexcare-rx-a');
+   await fill('#password',demoPassword('pharmacist-a@nexcare.example'));
    await click('Sign in');
    await has('Pharmacist A');
    await menu('Prescription queue');
@@ -317,9 +318,9 @@ try{
      await logout();
      await openPatient('b',patient);
      await has('Dispensed');
-     await run('document.querySelector(\'#upcoming-medicine-reminders a[href="#/patient/medicine-reminders"]\').click()');
-     await reload('Next scheduled');
-     await has('No schedule recorded');
+     await run('location.hash="/patient/medicine-reminders"');
+     await has('Latest released updates');
+     assert(!await run('document.querySelector("a[href=\'#\/patient\/medicine-reminders\']") !== null'));
      await menu('My prescriptions');
      await has('Download PDF');
      const downloads=mkdtempSync(join(tmpdir(),'nexcare-pdf-'));
@@ -370,7 +371,7 @@ try{
    await run('document.querySelector(\'.portal-card[href="#/nurse/login"]\').click()');
    await has('assigned nurse demo account');
    await fill('#email',n.email);
-   await fill('#password','nexcare-'+letter.toLowerCase());
+   await fill('#password',demoPassword('nurse-'+letter.toLowerCase()+'@nexcare.example'));
    await click('Sign in');
    await has(n.email);
    const check=async()=>assert.deepEqual(await run('Array.from(document.querySelectorAll("#assigned-patients tbody tr"),r=>r.cells[1].innerText).sort()'),expected);
@@ -409,7 +410,7 @@ try{
    await run(row+'.querySelector("button").click()');
  }
  async function request(index) {
-   const name = patientTest && index===1?'Sample Patient 02':'Fictional Queue Test '+index;
+   const name = patientTest && index===1?'Fictional Test Patient 02':'Fictional Queue Test '+index;
    await menu('Patient registration');
    await has('New patient');
    await fill('input[type=search]',name);
@@ -540,15 +541,12 @@ try{
    await has('Doctor B');
    await has('95/63');
    await has('Dispensed');
-   await menu('Medicine reminders');
-   await has('Next scheduled');
-   await has('No schedule recorded');
    await menu('My prescriptions');
    await has('Dispensed');
    await has('Download PDF');
    await logout();
    await read('patientAdmissions/P-1002',pa.idToken,403);
-   console.log('PASS: restored patient login, reassignment, shared vital signs, schedules, issued and dispensed records');
+   console.log('PASS: restored patient login, reassignment, shared vital signs, issued and dispensed records');
  } else {
  assert.equal((await read('wardBeds/A-103',head)).status.stringValue,'ready');
  await login('reception');

@@ -222,3 +222,4 @@ export function installPatientAccounts(server) {
     return reply(400, { error: failure });
   });
 }
+

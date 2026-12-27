@@ -5,6 +5,7 @@ import {delimiter, dirname, join, resolve} from 'node:path';
 import {connect} from 'node:net';
 import {setTimeout as wait} from 'node:timers/promises';
 import {inspectLocal, latest, ports, project, recovery, root as dataRoot} from './local-readiness.mjs';
+import {checkpoint, recoverExitExport, recoverInterruptedShutdowns} from './firebase-backup.mjs';
 
 const [command, restore] = process.argv.slice(2);
 const root = resolve(dataRoot);
@@ -43,13 +44,14 @@ async function firebase(args,source) {
   // Share the terminal so Firebase receives Ctrl+C and completes its own export.
   process.on('SIGINT',()=>{});
   const child=spawn(process.execPath,[join(cli,'lib','bin','firebase.js'),...args,'--project',project],{stdio:'inherit'});
+  let backupTimer;
   const finished=new Promise((resolve,reject)=>{
     child.once('error',reject);
     child.once('exit',resolve);
   });
   if(args[0]==='emulators:start'){
     let state='offline';
-    for(let i=0;i<90 && child.exitCode===null;i++){
+    for(let i=0;i<180 && child.exitCode===null;i++){
       await wait(750);
       state=await inspectLocal(source || null);
       if(state==='ready' || (command==='new' && state==='empty')) break;
@@ -65,10 +67,14 @@ async function firebase(args,source) {
       const services=await (await fetch('http://127.0.0.1:'+ports.hub+'/emulators',{redirect:'error'})).json();
       writeFileSync(join(root,'session.json'),JSON.stringify({pid:services.firestore.pid,source:source||null}));
       console.log('NexCare ready. Auth and Firestore verified. Start npm run dev in terminal 2.');
+      let busy=false;
+      const save=async()=>{if(busy||child.exitCode!==null)return;busy=true;try{console.log('Automatic backup saved: '+await checkpoint(root,ports,inspectLocal));}catch(e){console.warn('Automatic backup pending: '+e.message);}finally{busy=false;}};
+      void save();backupTimer=setInterval(save,30000);
     }
     else console.error('NexCare startup refused ('+state+'). '+recovery);
   }
   const code=await finished;
+  clearInterval(backupTimer);
   if(code!==0) throw Error('Firebase CLI exited with code '+code+'. Check its output.');
 }
 
@@ -89,6 +95,7 @@ if(command==='start' || command==='new') {
     const service=config[key] || (key==='hub'?{host:'127.0.0.1',port:14410}:{});
     if(service.port!==port || service.host!=='127.0.0.1') throw Error('Check firebase.json. Expected loopback '+key+' on '+port);
   }
+  recoverInterruptedShutdowns(root);
   let source=latest();
   if(command==='new' && (source || restore || readdirSync(snapshots).length))
     throw Error('Saved data exists. Use npm run firebase:start or select a saved snapshot. Nothing changed.');
@@ -108,16 +115,25 @@ if(command==='start' || command==='new') {
   } else if(command!=='new') throw Error('No working export. Restore a saved export, or explicitly create a NEW fictional baseline with npm run firebase:new.');
   if(existsSync(target)) throw Error('Export destination exists.');
   console.log('Graceful shutdown will save to',target);
-  await firebase(args,source);
-  validate(target);
+  try {await firebase(args,source);}
+  catch(e){if(!recoverExitExport(target))throw e;}
+  if(!recoverExitExport(target))throw Error('Shutdown export not verified. Latest automatic backup is retained.');
   console.log('Saved Auth and Firestore:',target);
 } else if(command==='snapshot') {
   if(!occupied.every(Boolean)) throw Error('Start the local NexCare emulators before taking a snapshot.');
   const state=await inspectLocal(null);
   if(state==='incompatible' || state==='offline' || state==='empty') throw Error('Cannot snapshot this session: '+state);
-  const target=join(snapshots,stamp);
-  if(existsSync(target)) throw Error('Snapshot destination exists.');
-  await firebase(['emulators:export',target]);
-  validate(target);
-  console.log('Saved Auth and Firestore snapshot:',target);
+  console.log('Saved Auth and Firestore snapshot:',await checkpoint(root,ports,inspectLocal,'manual'));
+} else if(command==='watch') {
+  const h=await (await fetch('http://127.0.0.1:'+ports.hub+'/emulators')).json();
+  const pid=h.firestore.pid;
+  let running=true,offline=0;process.on('SIGINT',()=>{running=false;});
+  while(running){
+    try{
+      const current=await (await fetch('http://127.0.0.1:'+ports.hub+'/emulators',{signal:AbortSignal.timeout(3000)})).json();
+      if(current.firestore?.pid!==pid)break;offline=0;
+      console.log('Automatic backup saved: '+await checkpoint(root,ports,inspectLocal));
+    }catch(e){console.warn('Automatic backup pending: '+e.message);if(++offline>=2)break;}
+    if(running)await wait(30000);
+  }
 } else throw Error('Use npm run firebase:start or npm run firebase:snapshot.');

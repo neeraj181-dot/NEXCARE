@@ -93,8 +93,11 @@ function PatientPrescriptions({profile,orders,inventory}){
         {handwritten.map((row,i)=><HandwrittenOrder key={row.id} row={row} profile={profile} patient={patient} latest={i===0} inventory={inventory} selectedMedicine={selectedMedicine} onClearSelection={()=>setSelectedMedicine("")}/>)}
       </section>}
       {medicines.length>0 && <section className="rx-sheets"><h3>Structured medication orders</h3>
-        <Table headers={['Issued','Doctor','Medicine','Instructions','Units','Status / action']}
-          rows={medicines.map(o=>[o.issuedAt.toDate().toLocaleString(),o.issuer,o.medicine,o.instructions,o.quantity,o.status==='Issued'?<Dispense key={o.id} order={o} profile={profile} stock={inventory.find(s=>s.batch===o.batch)}/>:<Tag>{o.status}</Tag>])}/>
+        <Table headers={['Sent','Doctor','Medicine','Instructions','Units','Status / action']}
+          rows={medicines.map(o=>[o.issuedAt.toDate().toLocaleString(),o.issuer,o.medicine,o.instructions,o.quantity,
+            o.status==='Issued'
+              ? <Dispense key={o.id} order={o} profile={profile} stock={inventory.find(s=>s.batch===o.batch)}/>
+              : <div className="rx-issued-meta"><Tag>{o.status}</Tag>{o.dispensedAt && <span>{o.pharmacist} · {o.dispensedAt.toDate().toLocaleString()}</span>}</div>])}/>
       </section>}
     </PatientPrescriptionDialog>}
   </div>;

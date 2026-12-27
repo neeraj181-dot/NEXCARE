@@ -22,15 +22,8 @@ export default {
   ...base,
   define:{
     __NEXCARE_LOCAL_CHECK__:true,__NEXCARE_TEST__:test,
-    // Local emulator seed identities only; never imported by the cloud or production config.
-    __NEXCARE_DEMO_LOGIN__:JSON.stringify({
-      reception:['reception@nexcare.example','nexcare'],
-      'head-nurse':['head-nurse@nexcare.example','nexcare'],
-      nurse:['nurse-a@nexcare.example','nexcare-a'],
-      doctor:['doctor-a@nexcare.example','nexcare-dr-a'],
-      pharmacy:['pharmacist-a@nexcare.example','nexcare-rx-a'],
-      patient:['patient-a@nexcare.example','nexcare-pt-a']
-    })
+    // Enter locally provisioned credentials; never embed passwords in the client bundle.
+    __NEXCARE_DEMO_LOGIN__:JSON.stringify({})
   },
   server:{...base.server,port:test?15173:5173,cors:false,
     fs:{deny:['.env','.env.*','*.{crt,pem}','**/.git/**','**/.firebase*/**','**/firebase-export-*/**','**/scripts/**','**/*.log','**/.refact/**']}},
@@ -45,3 +38,4 @@ export default {
     configurePreviewServer:install
   }]
 };
+

@@ -46,7 +46,21 @@
 .handwriting-editor{margin:16px 0}.handwriting-controls{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.handwriting-controls p{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}.handwriting-controls>div{display:flex;gap:8px;flex-wrap:wrap}.handwriting-controls button{display:inline-flex;align-items:center;gap:6px;min-height:44px}.handwriting-controls button:disabled,.handwriting-editor button:disabled{opacity:.5;cursor:not-allowed}
 .handwriting-canvas{display:block;width:100%;height:auto;background:white;border:1px solid var(--control-edge);border-radius:5px;touch-action:none;cursor:crosshair;aspect-ratio:1000/660}
 .handwritten-result{display:block;width:100%;height:auto;background:white;border:1px solid var(--line);border-radius:5px}
-.rx-structured-details{border:1px solid var(--line);border-radius:8px;padding:15px;margin-top:20px}.rx-structured-details summary{font-weight:700;cursor:pointer}
+.rx-structured-section{display:grid;gap:16px;border-top:2px solid var(--line);padding-top:22px;margin-top:22px}
+.rx-structured-header{display:grid;gap:6px}
+.rx-structured-header h3{font-size:20px;letter-spacing:-.02em}
+.rx-catalog-status{display:block;font-size:12px;font-weight:650;line-height:1.4}
+.rx-catalog-ok{color:var(--ready-ink)}
+.rx-catalog-warn{color:var(--warning-ink)}
+.rx-draft-review{display:grid;gap:12px}
+.rx-review-card .rx-saved-row{border-bottom:0;padding:0}
+.rx-issue-form{display:grid;gap:10px}
+.rx-confirm-check{display:flex!important;align-items:flex-start;gap:8px;font-size:12px;font-weight:600;line-height:1.4}
+.rx-confirm-check input{width:auto!important;margin-top:2px}
+.rx-unavailable-reason{font-size:12px;font-weight:650;color:#b42318;background:#fff1f0;border:1px solid #f4b3ac;padding:8px 10px;border-radius:7px;line-height:1.45}
+.frame[data-theme="dark"] .rx-unavailable-reason{color:#ffb4ab;background:#3a1d1b;border-color:#7c3a35}
+.rx-issued-meta{display:grid;gap:4px;font-size:12px;color:var(--muted);justify-items:start}
+.rx-issue-form button:disabled{opacity:.5;cursor:not-allowed;filter:none}
 
 .handwriting-launcher{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px;margin:15px 0}.handwriting-launcher button{display:inline-flex;align-items:center;gap:8px;min-height:44px}.handwriting-launcher .notice{width:100%}.handwriting-launcher p{padding:4px 0 0}
 

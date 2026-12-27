@@ -5,14 +5,15 @@ import {OverviewCard, OverviewLink} from '../OverviewCard.jsx';
 import {WardSafety, useWardSafety} from './WardSafety.jsx';
 import {DischargePage} from '../Discharge.jsx';
 import MedicationAdministration from './MedicationAdministration.jsx';
+import './nursing-records.css';
 
 const readings = [
-  ['temperatureC','Temperature (°C)',10,50,0.1],
-  ['pulseBpm','Pulse (bpm)',0,400],
-  ['breathsPerMin','Respiratory rate (breaths/min)',0,200],
-  ['systolic','Systolic BP (mmHg)',0,400],
-  ['diastolic','Diastolic BP (mmHg)',0,300],
-  ['spo2','SpO₂ (%)',0,100]
+  ['temperatureC','Temperature','°C',10,50,0.1],
+  ['pulseBpm','Pulse','bpm',0,400],
+  ['breathsPerMin','Respiratory rate','breaths/min',0,200],
+  ['systolic','Systolic BP','mmHg',0,400],
+  ['diastolic','Diastolic BP','mmHg',0,300],
+  ['spo2','SpO₂','%',0,100]
 ];
 
 function parseVitals(fields) {
@@ -51,19 +52,38 @@ export function Nurse({profile, assigned}) {
         empty="No patients are currently assigned to you." />
     </Panel>
     <WardSafety profile={profile} safety={safety} />
-    <Panel title="Nursing records" sub="Vital signs and medication administration · Time recorded automatically on save">
-      <PatientChart assigned={assigned}>{admission=><>
-        <h3>New observation · {profile.name}</h3>
-        <RecordForm profile={profile} admission={admission} kind="observations" parse={parseVitals}
-          action="Save vital signs" success="Vital signs saved.">
-          {readings.map(([name,label,min,max,step=1])=><Field key={name} label={label}>
-            <input type="number" name={name} required min={min} max={max} step={step}/>
-          </Field>)}
-          <Field label="Notes (optional)"><textarea name="notes" rows="2" maxLength={500}/></Field>
-        </RecordForm>
-        <VitalHistory admission={admission}/>
-        <MedicationAdministration admission={admission} profile={profile}/>
-      </>}</PatientChart>
+    <Panel id="nursing-records" title="Patient chart">
+      <div className="nursing-records">
+        <PatientChart assigned={assigned} label="Assigned patient">{admission=><>
+          <dl className="nursing-patient-context">
+            <div><dt>Patient</dt><dd>{admission.patientName || admission.patient}</dd></div>
+            <div><dt>Hospital ID</dt><dd>{admission.patient}</dd></div>
+            <div><dt>Location</dt><dd>{admission.ward} · {admission.bed}</dd></div>
+          </dl>
+          <section className="nursing-observation" aria-labelledby="nursing-observation-heading">
+            <header>
+              <h3 id="nursing-observation-heading">New observation</h3>
+              <p>{profile.name} · Time recorded on save</p>
+            </header>
+            <RecordForm profile={profile} admission={admission} kind="observations" parse={parseVitals}
+              action="Save vital signs" success="Vital signs saved.">
+              <div className="nursing-vitals-grid">
+                {readings.map(([name,label,unit,min,max,step=1])=><Field key={name}
+                  label={<span>{label} <small>({unit})</small></span>}>
+                  <input type="number" name={name} required min={min} max={max} step={step}/>
+                </Field>)}
+              </div>
+              <Field label="Notes (optional)"><textarea name="notes" rows="2" maxLength={500}/></Field>
+            </RecordForm>
+          </section>
+          <section className="nursing-record-section" aria-label="Vital signs history">
+            <VitalHistory admission={admission}/>
+          </section>
+          <section className="nursing-record-section nursing-medication" aria-label="Medication administration">
+            <MedicationAdministration admission={admission} profile={profile}/>
+          </section>
+        </>}</PatientChart>
+      </div>
     </Panel>
   </>;
 }

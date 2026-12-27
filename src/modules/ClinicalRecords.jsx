@@ -3,12 +3,12 @@ import {addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, se
 import {db} from '../firebase-local.js';
 import {Field, Notice, Table} from '../components.jsx';
 
-export function PatientChart({assigned, children}) {
+export function PatientChart({assigned, children, label = 'Current admission'}) {
   const [stay, select] = useState('');
   const admission = assigned.find(a => a.stayId === stay);
   if (!assigned.length) return <p className="empty">No active admissions in your scope.</p>;
   return <>
-    <Field label="Current admission">
+    <Field label={label}>
       <select name="admission" value={admission?.stayId || ''} onChange={e=>select(e.target.value)}>
         <option value="">Choose an admitted patient</option>
         {assigned.map(a=><option key={a.stayId} value={a.stayId}>{a.patientName} · {a.patient} · {a.ward} · {a.bed}</option>)}

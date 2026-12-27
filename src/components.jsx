@@ -1,6 +1,7 @@
 import React,{createContext,useContext,useEffect,useRef} from 'react';
 import {ArrowUpRight,ArrowLeft,LayoutDashboard,ClipboardList,BedDouble,Bell,FileText,Pill,Settings} from 'lucide-react';
 import { PortalArt, PortalPage, ThemeToggle, useTheme } from './PortalPage.jsx';
+import {clearPortalScroll, usePortalScroll} from './portal-scroll.js';
 export const slug=s=>s.toLowerCase().replaceAll(' ','-');
 export const SectionContext=createContext('overview');
 
@@ -33,9 +34,10 @@ export function SelectPortal({ roles }) {
   );
 }
 
-export function Shell({role,section,children,firebase=false,cloud=false,onSignOut,notifications}) {
+export function Shell({role,section,children,firebase=false,cloud=false,onSignOut,notifications,scrollReady=true}) {
   const [theme,toggleTheme]=useTheme();
-  return <div className="frame" data-theme={theme}>
+  const frame=usePortalScroll(role.id+'/'+section,scrollReady);
+  return <div ref={frame} className="frame" data-theme={theme}>
     <aside className="sidebar">
       <img className="workspace-brand" src="/nexcare-wordmark.svg" alt="NexCare" width="112" height="26" />
       <div className="role-name">{role.name}</div>
@@ -47,14 +49,14 @@ export function Shell({role,section,children,firebase=false,cloud=false,onSignOu
           </a>;
         })}
       </nav>
-      <a className="back" href="#/portals" onClick={onSignOut}><ArrowLeft size={17} aria-hidden="true" />All portals</a>
-      <p className="side-foot">{cloud?'NexCare � Cloud pilot':firebase?"NexCare � Local Firebase":"NexCare � Frontend only"}</p>
+      <a className="back" href="#/portals" onClick={event=>{clearPortalScroll();onSignOut?.(event);}}><ArrowLeft size={17} aria-hidden="true" />All portals</a>
+      <p className="side-foot">{cloud?'NexCare · Cloud pilot':firebase?"NexCare · Local Firebase":"NexCare · Frontend only"}</p>
     </aside>
     <main className="workspace" data-section={section}>
       <header className="topline">
         <span>Inpatient management <b>/ {role.name}</b></span>
         <div className="workspace-toolbar">
-          <span className="flag">{cloud?'Cloud Firebase � fictional pilot':firebase?"Local Firebase � fictional data":"Sample records"}</span>
+          <span className="flag">{cloud?'Cloud Firebase · fictional pilot':firebase?"Local Firebase · fictional data":"Sample records"}</span>
           {notifications}<ThemeToggle theme={theme} onToggle={toggleTheme} />
         </div>
       </header>
@@ -64,9 +66,9 @@ export function Shell({role,section,children,firebase=false,cloud=false,onSignOu
           <p>{role.info}</p>
         </div>
         {children}
-        <footer>{cloud?'Cloud pilot � Fictional records only � No live monitoring':firebase
-          ? `Local emulator � Fictional records only � ${role.id==='nurse'?'Demo monitoring only':'No live monitoring'}`
-          : 'Frontend only � Data resets on page refresh � No live monitoring'}</footer>
+        <footer>{cloud?'Cloud pilot · Fictional records only · No live monitoring':firebase
+          ? `Local emulator · Fictional records only · ${role.id==='nurse'?'Demo monitoring only':'No live monitoring'}`
+          : 'Frontend only · Data resets on page refresh · No live monitoring'}</footer>
       </div>
     </main>
   </div>;

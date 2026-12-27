@@ -19,7 +19,8 @@ function LineStatus({row,unavailable=false,unmatched=false}){
 }
 export function PatientDispensingStatus({sheetId,medicines}){
   const {rows,error}=useLines(sheetId);
-  return <section className="dispensing-checklist patient-dispensing"><h4>Medicines received from Pharmacy</h4>{error?<Notice>Dispensing records unavailable.</Notice>:rows===null?<p>Checking Pharmacy records.</p>:mergeLines(medicines,rows).length?mergeLines(medicines,rows).map(row=><LineStatus key={row.id} row={row}/>):<p className="empty">No medicines recorded by Pharmacy yet.</p>}<p className="empty">This records supply, not medicine administration. Follow your care team's instructions.</p></section>;
+  const lines=rows?mergeLines(medicines,rows):[];
+  return <section className="dispensing-checklist patient-dispensing"><h4>Medicines received from Pharmacy</h4>{error?<Notice>Dispensing records unavailable.</Notice>:rows===null?<p>Checking Pharmacy records.</p>:lines.length?lines.map(row=><LineStatus key={row.id} row={row}/>):<p className="empty">No medicines recorded by Pharmacy yet.</p>}<p className="empty">This records supply, not medicine administration. Follow your care team's instructions.</p></section>;
 }
 export function InventorySidebar({patientId,inventory,selected,onSelect}){
   const [search,setSearch]=useState('');

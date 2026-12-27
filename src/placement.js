@@ -89,15 +89,19 @@ export function markReady(bed) {
 }
 
 export function assignStaff(request, role, uid, staffId, confirmed = false) {
-  check(role === 'nurse' || (role === 'doctor' && confirmed));
+  if (role !== 'nurse' && role !== 'doctor') throw Error('Select a staffing role.');
+  if (role === 'doctor' && !confirmed) throw Error('Confirm the medical team’s instruction first.');
   const uidKey = role+'Uid';
   return runTransaction(db, async tx => {
     const ref = requestRef(request.patient);
     const current = (await tx.get(ref)).data();
-    const profile = (await tx.get(doc(db, role+'Roster', uid))).data();
     check(current?.id === request.id && current.status === 'occupied' && current.bed &&
-      current[uidKey] === request[uidKey] && profile?.uid === uid &&
-      (role === 'doctor' || profile.ward === current.ward));
+      (current[uidKey] || '') === (request[uidKey] || ''));
+    if (!uid || uid === current[uidKey]) throw Error('Choose a different '+role+' to save an assignment.');
+    const profile = (await tx.get(doc(db, role+'Roster', uid))).data();
+    if (profile?.uid !== uid || (role === 'nurse' && profile.ward !== current.ward)) {
+      throw Error(role === 'nurse' ? 'Choose a nurse from the admitted ward.' : 'Choose a doctor from the roster.');
+    }
     const bed = (await tx.get(bedRef(current.bed))).data();
     check(bed?.status === 'occupied' && bed.patient === current.patient && bed.ward === current.ward);
     tx.update(ref, { [role]: profile.name, [uidKey]:uid, [role+'AssignedBy']:staffId,
@@ -105,8 +109,9 @@ export function assignStaff(request, role, uid, staffId, confirmed = false) {
     if(role==='doctor') tx.set(patientView(current.patient),{stayId:current.id,ward:current.ward,
       bed:current.bed,doctor:profile.name,status:'occupied'});
     tx.set(doc(db,role+'Assignments',current.patient), {
-      patient: current.patient, patientName: current.patientName, ward: current.ward,
+      patient: current.patient, patientName: current.patientName ?? current.patient, ward: current.ward,
       bed: current.bed, [uidKey]:uid, stayId: current.id, status: 'occupied'
     });
+    return profile.name;
   });
 }

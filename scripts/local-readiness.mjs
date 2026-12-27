@@ -2,6 +2,7 @@
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {newestExport} from './firebase-backup.mjs';
 
 export const test=process.env.NEXCARE_TEST==='patient';
 export const project=test?'demo-nexcare3-test':'demo-nexcare3';
@@ -9,11 +10,7 @@ export const ports=test?{auth:19099,firestore:18080,hub:14400}:{auth:9099,firest
 export const root=test?'.firebase-test':'.firebase-local';
 const origin=key=>'http://127.0.0.1:'+ports[key];
 const json=file=>JSON.parse(readFileSync(file,'utf8'));
-export function latest() {
-  const dir=join(root,'working');
-  const name=existsSync(dir) && readdirSync(dir).sort().at(-1);
-  return name && join(dir,name);
-}
+export function latest() { return newestExport(root); }
 
 async function request(service,path,method='GET') {
   const headers=service==='hub'?{}:{Authorization:'Bearer owner','Content-Type':'application/json'};
@@ -78,3 +75,4 @@ export async function inspectLocal(source) {
 }
 
 export const recovery='Keep existing data. Check the Firebase terminal and snapshot any unsaved records. Stop only the conflicting session with Ctrl+C, then use npm run firebase:start. See FIREBASE-LOCAL.md for restore steps.';
+

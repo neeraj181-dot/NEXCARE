@@ -107,11 +107,12 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
     if (busy) throw Error('Please wait for the previous save.');
     setBusy(true);
     try {
-      await runTransaction(db, async tx => {
+      return await runTransaction(db, async tx => {
         const current = (await tx.get(receptionRef)).data();
-        const changed = transform(current);
-        if (changed === current) throw Error('Record changed. Search again before registering.');
-        tx.update(receptionRef, { patients: changed.patients });
+        if (!Array.isArray(current?.patients)) throw Error('The patient registry is unavailable. Try again after it loads.');
+        const {patients, id} = transform(current.patients);
+        tx.update(receptionRef, {patients});
+        return id;
       });
     } finally {
       setBusy(false);
@@ -125,9 +126,9 @@ export default function ReceptionFirebase({ role, section, sample, updateSample 
     : clinician ? data.profile?.uid === user.uid && data.assigned
     : data.beds && data.requests && (reception ? data.private && data.stays : data.roster && data.doctors);
   return <SectionContext.Provider value={section}>
-    <Shell role={role} section={section} firebase cloud={cloudMode} notifications={loaded&&!error?<PortalNotifications key={user.uid+":"+role.id} uid={user.uid} role={role.id} data={data}/>:null} onSignOut={() => {if(role.id==='pharmacy')clearPharmacySession(user.uid);return signOut(auth);}}>
+    <Shell role={role} section={section} firebase cloud={cloudMode} scrollReady={!!loaded&&!error} notifications={loaded&&!error?<PortalNotifications key={user.uid+":"+role.id} uid={user.uid} role={role.id} data={data}/>:null} onSignOut={() => {if(role.id==='pharmacy')clearPharmacySession(user.uid);return signOut(auth);}}>
       {error ? <p role="alert" className="notice">{error}</p>
-        : !loaded ? <p role="status">{cloudMode ? 'Connecting to cloud Firestore.' : 'Connecting to local Firestore...'}</p>
+        : !loaded ? <p role="status">{cloudMode ? 'Connecting to cloud Firestore…' : 'Connecting to local Firestore...'}</p>
         : role.id === 'nurse' ? <Nurse profile={data.profile} assigned={data.assigned} />
         : role.id === 'doctor' ? <Doctor profile={data.profile} assigned={data.assigned} />
         : role.id === 'pharmacy' ? <Pharmacy {...data} />

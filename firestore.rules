@@ -39,11 +39,14 @@ service cloud.firestore {
       function wardNurse() {
         return nurse() && get(roster(request.auth.uid)).data.ward == ward;
       }
-      allow get: if wardNurse();
+      function knownWard() {
+        return ward in ['Ward A','Ward B','ICU'];
+      }
+      allow get: if wardNurse() || (head() && knownWard());
 
       match /alerts/{eventId} {
-        allow get: if wardNurse();
-        allow list: if wardNurse() && request.query.limit <= 50;
+        allow get: if wardNurse() || (head() && knownWard());
+        allow list: if (wardNurse() || (head() && knownWard())) && request.query.limit <= 50;
 
         function validAcknowledgement(d) {
           return d.keys().hasOnly(['kind','source','detectedAt','acknowledgedAt','acknowledgedBy'])
@@ -65,7 +68,7 @@ service cloud.firestore {
           && d.patient == patient && d.stayId == q.id && d.status == 'occupied'
           && q.status == 'occupied' && q.nurseAssignedAt == request.time
           && q.nurseAssignedBy == request.auth.uid && q.nurseUid == d.nurseUid
-          && q.patientName == d.patientName && q.ward == d.ward && q.bed == d.bed;
+          && q.get('patientName', patient) == d.patientName && q.ward == d.ward && q.bed == d.bed;
       }
       function closeAssignment(d) {
         let q = getAfter(placement(patient)).data;
@@ -96,7 +99,7 @@ service cloud.firestore {
           && d.patient == patient && d.stayId == q.id && d.status == 'occupied'
           && q.status == 'occupied' && q.doctorAssignedAt == request.time
           && q.doctorAssignedBy == request.auth.uid && q.doctorUid == d.doctorUid
-          && q.patientName == d.patientName && q.ward == d.ward && q.bed == d.bed;
+          && q.get('patientName', patient) == d.patientName && q.ward == d.ward && q.bed == d.bed;
       }
       function closed(d) {
         let q = getAfter(placement(patient)).data;

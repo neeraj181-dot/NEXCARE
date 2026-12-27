@@ -10,8 +10,11 @@ dist/
 **/auth_export/
 **/firestore_export/
 firebase-export-metadata.json
-
-# Local tooling and temporary publication artifacts
-.agents/
-.codex/
-.impeccable/
+**/.venv/
+**/__pycache__/
+Ai patient recognitation/*.pt
+Ai patient recognitation/videos/
+Ai patient recognitation/dataset/
+Ai patient recognitation/data/
+Ai patient recognitation/fall-experiment-*/
+Ai patient recognitation/clip3-nexcare-preview/
