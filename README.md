@@ -108,7 +108,7 @@ Possible falls are **assistive alerts requiring human verification**, not a medi
 
 - Git
 - Node.js and npm (Node.js 22 recommended) and Java 21 for the Firestore emulator
-- Python 3.10+ for the AI module
+- Python 3.11+ for the AI module
 - A webcam is optional for the live test; recorded videos work without a camera
 
 ### 1. Clone the December 27 workflow branch
