@@ -1,292 +1,235 @@
-# NEXCARE 🏥
-### Smart Inpatient Management System with AI-Based Fall Detection
+<div align="center">
 
-NEXCARE is a smart hospital inpatient management system designed to simplify patient management, improve hospital workflows, and enhance patient safety through AI-powered fall detection.
+<img src="public/nexcare-wordmark.svg" alt="NexCare" width="240"/>
 
-The system provides a centralized platform for managing patient admissions, hospital beds, wards, doctors, nurses, and medical records. It also incorporates an AI-based fall detection module that monitors patients through a camera and helps healthcare staff respond to potential fall incidents.
+# Smart Inpatient Management & Patient Safety Monitoring
 
----
+**A connected hospital workflow, from admission to discharge, with AI-assisted fall alerts.**
 
-## 🎯 Project Objectives
+![React](https://img.shields.io/badge/React-JavaScript-61DAFB?logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-Frontend-646CFF?logo=vite&logoColor=white)
+![Firebase](https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-FFCA28?logo=firebase&logoColor=black)
+![Python](https://img.shields.io/badge/Python-Computer%20Vision-3776AB?logo=python&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-Pose%20Monitoring-5C3EE8?logo=opencv&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
 
-- Digitize inpatient management and hospital workflows.
-- Simplify patient admission and bed allocation.
-- Maintain organized patient medical records.
-- Improve coordination between doctors and nurses.
-- Detect potential patient falls using computer vision.
-- Generate emergency alerts to help healthcare staff respond quickly.
-- Improve patient safety through intelligent monitoring.
+[Overview](#overview) · [Portals](#six-connected-portals) · [Workflow](#admission-to-discharge) · [AI fall detection](#ai-fall-detection) · [Run locally](#getting-started) · [Roadmap](#roadmap)
 
-## ✨ Key Features
-
-### 1. Inpatient Management
-- Patient registration and admission.
-- Patient information management.
-- Admission details and patient history.
-- Centralized inpatient records.
-
-### 2. Bed and Ward Management
-- Manage hospital wards and beds.
-- Monitor bed availability.
-- Allocate beds to admitted patients.
-- Organize inpatient distribution.
-
-### 3. Doctor and Nurse Management
-- Doctor and nurse profiles.
-- Staff information management.
-- Nurse assignment to patients.
-- Improved staff coordination.
-
-### 4. Medical Records
-- Maintain patient medical information.
-- Store treatment and clinical records.
-- Access patient information through the management dashboard.
-
-### 5. AI-Based Fall Detection
-- Camera-based patient monitoring.
-- Real-time human pose estimation.
-- Detect potentially dangerous falling movements.
-- Generate alerts when a fall is detected.
-- Support faster emergency response.
-
-### 6. Emergency Alert Management
-- Display fall detection alerts.
-- Notify responsible healthcare staff.
-- Allow nurses to acknowledge alerts.
-- Track alert resolution status.
+</div>
 
 ---
 
-## 🧠 AI Fall Detection Module
+## Overview
 
-NEXCARE integrates computer vision technology to identify potential patient falls.
+NexCare is an academic inpatient management project designed to bring admissions, bed allocation, nursing observations, prescriptions, dispensing and discharge information into one role-based application. The AI module monitors a designated ward camera and sends a **possible-fall alert** to the responsible nursing team.
 
-**AI processing workflow:**
+The December 27 workflow branch contains the React application, Firebase emulator integration, and existing Python fall-detector source with recorded-video and opt-in webcam launchers. It uses fictional records and local services. **It is not a clinically validated hospital deployment.**
 
-1. Capture video frames using a webcam.
-2. Process frames using OpenCV.
-3. Detect human body keypoints using YOLO11n-Pose.
-4. Analyze body posture and movement.
-5. Identify potential falling events using Python-based detection logic.
-6. Generate an alert for the hospital management system.
+## Project objectives
 
-### AI Technologies
+- Digitize and simplify inpatient admission, bed allocation and discharge.
+- Connect patient care records across Reception, Head Nurse, Nurse, Doctor, Pharmacy and Patient portals.
+- Preserve clinical records and role-based access using Firebase Authentication and Firestore.
+- Help nursing staff respond to possible falls through ward-specific AI-assisted alerts, without identifying patients from camera footage.
 
-| Technology | Purpose |
+## Six connected portals
+
+| Portal | Core workflow |
 |---|---|
-| Python | AI processing |
-| YOLO11n-Pose | Human pose estimation |
-| OpenCV | Video capture and image processing |
-| FastAPI | AI service API integration |
+| **Reception** | Search/register patients, send inpatient admission requests and view their progress. |
+| **Head Nurse** | Verify clinical placement, review smart bed recommendations, confirm admission, assign/change nurses and treating doctors, coordinate discharge and bed cleaning. |
+| **Nurse** | Assigned patients, vital signs, medication administration, ward safety alerts and discharge readiness. |
+| **Doctor** | Review clinical readings, release patient-visible observations, write and sign prescriptions, issue Pharmacy orders and authorize discharge. |
+| **Pharmacy** | Review prescription orders, record given/not-given medicines, confirm dispensing and manage stock. |
+| **Patient** | Access own admission details, released observations, prescription history/PDFs and discharge summary/PDF. |
 
----
+Laboratory integration is reserved for a later phase; disconnected Lab Results menus are hidden. There is no outpatient appointment workflow.
 
-## 🛠️ Technology Stack
+## Admission to discharge
 
-### Frontend
-- React.js
-- Vite
-- JavaScript
-- CSS
-
-### Backend and Database
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Hosting
-
-### Artificial Intelligence
-- Python
-- YOLO11n-Pose
-- OpenCV
-- FastAPI
-
-### Development Tools
-- Visual Studio Code
-- Git
-- GitHub
-- npm
-- Python Virtual Environment
-
----
-
-## 🏗️ System Architecture
-
-```text
-             NEXCARE
-                |
-       React + Vite Frontend
-                |
-        Firebase Services
-          /           \
- Authentication     Firestore
-                         |
-              Inpatient Management
-                         |
-       --------------------------------
-       |              |               |
-    Patients         Beds          Staff
-       |              |               |
-       --------------------------------
-                         |
-                  AI Fall Detection
-                         |
-                  Python + OpenCV
-                         |
-                    YOLO11n-Pose
-                         |
-                  Fall Detection Logic
-                         |
-                   Emergency Alerts
-                         |
-                  Nurse Dashboard
+```mermaid
+flowchart TD
+    A["Reception: register patient"] --> B["Inpatient admission request"]
+    B --> C["Head Nurse: verify clinical placement"]
+    C --> D["Recommend and confirm eligible bed"]
+    D --> E["Assign nurse and treating doctor"]
+    E --> F["Nurse: record observations"]
+    F --> G["Doctor: review clinical records"]
+    G --> H["Sign and issue prescription"]
+    H --> I["Pharmacy: confirm dispensing"]
+    I --> J["Nurse: document administration"]
+    J --> K["Doctor: authorize discharge"]
+    K --> L["Nurse: complete readiness checklist"]
+    L --> M["Head Nurse: finalize discharge"]
+    M --> N["Bed awaiting cleaning, then ready"]
+    M --> O["Patient: discharge summary and history"]
 ```
 
-*Note: The AI-to-Firebase alert integration is a planned integration and should be updated when implemented.*
+This workflow keeps historic stays separate and prevents a bed being reused until cleaning is confirmed.
 
----
+## AI fall detection
 
-## 🚀 Getting Started
+The computer-vision module runs as a **separate local Python process**. It uses YOLO11n-Pose, OpenCV and the existing trained fall classifier to track posture and movement over time.
+
+```mermaid
+flowchart LR
+    A["Ward camera or fictional video"] --> B["OpenCV frames"]
+    B --> C["YOLO pose estimation"]
+    C --> D["Temporal fall classifier"]
+    D --> E["Possible fall"]
+    E --> F["Local Firestore ward alerts"]
+    F --> G["Nurse Safety Alerts"]
+    F --> H["Head Nurse"]
+    G --> I["Acknowledge and clinically verify"]
+```
+
+- One configured source maps to a specific ward (Ward A, Ward B or ICU).
+- Nurses receive possible-fall alerts for their authorized ward, not patient or bed identity.
+- Recorded-video processing and the live webcam bridge use the existing trained model.
+- Optional **local** webcam preview supports observation of the staged test; camera footage is not shown in the portals.
+- The monitoring heartbeat distinguishes an active detector from a disconnected camera. Alerts have a ward, time, source and acknowledgment state.
+- Replaying the same recorded clip may be deduplicated to avoid repeated alerts.
+
+Possible falls are **assistive alerts requiring human verification**, not a medical diagnosis or proof that a specific patient has fallen.
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React JS, Vite, JavaScript/JSX, CSS |
+| Authentication | Firebase Authentication (local emulator) |
+| Database | Cloud Firestore Local Emulator, security rules and transactions |
+| Computer vision | Python, OpenCV, Ultralytics YOLO11n-Pose, trained fall classifier |
+| Development | Node.js, npm, Java, Git and Python virtual environment |
+
+## Getting started
 
 ### Prerequisites
 
-Install the following before running the project:
-
-- Node.js and npm
-- Python 3.10 or later
 - Git
-- Visual Studio Code
-- A Firebase account
+- Node.js and npm (Node.js 22 recommended) and Java 21 for the Firestore emulator
+- Python 3.10+ for the AI module
+- A webcam is optional for the live test; recorded videos work without a camera
 
-### 1. Clone the Repository
+### 1. Clone the December 27 workflow branch
 
-```bash
-git clone https://github.com/neeraj181-dot/nexcare.git
+```powershell
+git clone --branch nexcare-workflow-dec27 https://github.com/neeraj181-dot/NEXCARE.git
+cd NEXCARE
+npm ci
 ```
 
-### 2. Navigate to the Frontend
+### 2. Start local Firebase
 
-```bash
-cd nexcare
+For a **fresh installation only**, set a private local seed secret (16+ characters) and create the fictional demo data. Retain the secret privately to derive the seeded account passwords; never commit it.
+
+```powershell
+$env:NEXCARE_SEED_SECRET = Read-Host 'Enter a private local test seed secret'
+npm run firebase:new
 ```
 
-### 3. Install Dependencies
+For subsequent startups with saved data, use:
 
-```bash
-npm install
+```powershell
+npm run firebase:start
 ```
 
-### 4. Configure Firebase
+Wait for NexCare readiness. Do not reseed or overwrite an existing patient database.
 
-Create a Firebase project and enable the required services:
+### 3. Start the frontend
 
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Hosting
+In a second terminal at the project root:
 
-Create a `.env` file in the frontend root directory:
-
-```env
-VITE_FIREBASE_API_KEY=your_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
-VITE_FIREBASE_PROJECT_ID=nexcare-33d19
-VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
-```
-
-Replace the placeholder values with your Firebase project configuration.
-
-### 5. Start the Development Server
-
-```bash
+```powershell
 npm run dev
 ```
 
-Open the local development URL displayed in the terminal.
+Open [http://127.0.0.1:5173/](http://127.0.0.1:5173/).
 
-### 6. Build for Production
+Choose the appropriate portal and sign in with its locally provisioned account. For fresh fictional accounts, the [local Firebase guide](FIREBASE-LOCAL.md) explains how to derive the corresponding password privately. Existing local accounts keep their existing passwords. In this branch, login requires the provisioned credentials; unified automatic role-based navigation is a future improvement.
 
-```bash
+### 4. Run the AI detector
+
+Create the local Python environment in the AI folder:
+
+```powershell
+cd "Ai patient recognitation"
+python -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+cd ..
+```
+
+Place your authorized copies of these weights in `Ai patient recognitation/`:
+
+- `yolo11n-pose.pt`
+- `fall_pose_model.pt`
+
+Also provide a fictional fall-test video; model weights, private videos, datasets and virtual environments are deliberately excluded from Git. See the [AI module setup](Ai%20patient%20recognitation/README.md).
+
+**Recorded video** (no camera):
+
+```powershell
+node scripts/run-fall-detector.mjs recorded --source demo-a --video "Ai patient recognitation/videos/your-fictional-fall-video.mp4"
+```
+
+**Live webcam preview** (explicit opt-in; run only when ready):
+
+```powershell
+node scripts/run-fall-detector.mjs webcam --confirm-webcam --source demo-a --camera-index 0 --preview
+```
+
+For a safe staged demonstration, play a fictional fall clip on a phone in front of the camera. Do not ask anyone to physically fall. Check **Safety Alerts** in the Ward A Nurse Portal. Press Ctrl+C in PowerShell, or use Q/Esc in the local preview, to stop.
+
+## Data persistence and security
+
+- Local emulator records are saved to private checkpoints and restored on a normal restart.
+- Use `npm run firebase:snapshot` to save a manual snapshot. On shutdown, press **Ctrl+C once** and wait for export completion.
+- Role-based authorization, patient ownership checks and Firestore transactions are part of the local implementation.
+- Private enrollment secrets, patient records, Firebase exports, datasets, camera recordings and trained model binaries must stay out of Git.
+- Never use the local emulator's privileged test writer in a production environment.
+
+### Build
+
+```powershell
 npm run build
 ```
 
----
+See [FIREBASE-LOCAL.md](FIREBASE-LOCAL.md) for detailed workflows, setup and recovery. [FIREBASE-CLOUD.md](FIREBASE-CLOUD.md) documents the separate cloud pilot approach; this branch is intended for local fictional-data testing.
 
-## 🤖 Running the AI Module
+## Project structure
 
-The AI fall detection module runs separately from the React frontend.
-
-Navigate to the AI project directory and activate the Python virtual environment.
-
-```bash
-pip install ultralytics opencv-python fastapi uvicorn
+```text
+NEXCARE/
+├── src/
+│   ├── modules/                    # Role-based portals
+│   ├── components.jsx              # Shared UI
+│   └── firebase-local.js            # Emulator connectivity
+├── scripts/
+│   ├── firebase-data.mjs           # Startup, snapshots and restore
+│   ├── fall-alert-bridge.py         # Ward-specific AI → Firestore
+│   └── run-fall-detector.mjs        # Recorded / live launcher
+├── Ai patient recognitation/       # Detector source and setup guide
+├── public/                         # NexCare branding
+├── firestore.rules                 # Role-aware Firestore rules
+└── FIREBASE-LOCAL.md                # Setup and workflow guide
 ```
 
-Run the AI detection application using its configured Python entry point:
+## Roadmap
 
-```bash
-python main.py
-```
+- Unified login page with automatic role-based navigation.
+- Secure patient activation through verified email in a real Firebase environment.
+- Further AI evaluation using diverse fictional and professionally approved staged recordings.
+- Complete Laboratory integration.
+- Independent security, privacy, clinical and deployment validation.
 
-**Note:** Ensure the YOLO11n-Pose model file (`yolo11n-pose.pt`) is available in the configured location. Additional dependencies may be required depending on the AI implementation.
+## Academic project
 
----
+**NexCare — Smart Inpatient Management System with AI-Based Fall Detection**  
+Academic mini-project · Healthcare software · Computer vision  
+Developed by **Neeraj V. V.**
 
-## 🌐 Deployment
+## License
 
-The React frontend is deployed using Firebase Hosting.
+The NexCare source is licensed under the [MIT License](License). Third-party libraries and individually licensed model weights retain their respective licenses.
 
-**Live deployment:**
-
-https://nexcare-33d19.web.app
-
-The Python-based AI service is designed to run separately from the frontend hosting environment.
-
----
-
-## 🔮 Future Enhancements
-
-- Complete Firebase integration for all inpatient management modules.
-- Connect the AI detection service with Firebase.
-- Implement automated emergency notifications.
-- Improve fall detection accuracy.
-- Add patient monitoring and activity history.
-- Implement role-based access for doctors, nurses, and administrators.
-- Deploy the AI service for remote access.
-- Add additional patient monitoring capabilities.
-
----
-
-## 🔒 Security and Privacy
-
-NEXCARE is designed with patient information security in mind.
-
-Future security enhancements include:
-
-- Role-based access control.
-- Secure authentication.
-- Protected patient records.
-- Restricted access to medical information.
-- Secure communication between system modules.
-
----
-
-## 🎓 Academic Project
-
-**Project Title:** Smart Inpatient Management System with AI-Based Fall Detection
-
-**Project Name:** NEXCARE
-
-**Project Type:** Academic Mini Project
-
-**Domain:** Healthcare Management System, Artificial Intelligence, Computer Vision
-
----
-
-## 👨‍💻 Developer
-
-**Developed as an academic project** focused on improving inpatient healthcare management through software automation and artificial intelligence.
-
----
-
-⭐ If you find this project interesting, consider giving the repository a star!
+If you find this project useful, consider starring the repository. ⭐
