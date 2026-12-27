@@ -1,15 +1,22 @@
 {
-  "name": "nexcare3",
+  "name": "nexcare",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "firebase:seed": "node scripts/seed-firebase.mjs",
-    "firebase:start": "node scripts/firebase-data.mjs start",
-    "firebase:snapshot": "node scripts/firebase-data.mjs snapshot"
+    "dev": "vite --config frontend/vite.local.config.js",
+    "dev:cloud": "vite --config frontend/vite.cloud.config.js",
+    "email:test": "vite --config frontend/vite.email-test.config.js",
+    "build": "vite build --config frontend/vite.config.js",
+    "preview": "vite preview --config frontend/vite.local.config.js",
+    "firebase:seed": "node backend/scripts/seed-firebase.mjs",
+    "firebase:start": "node backend/scripts/firebase-data.mjs start",
+    "firebase:new": "node backend/scripts/firebase-data.mjs new",
+    "firebase:snapshot": "node backend/scripts/firebase-data.mjs snapshot",
+    "staff:provision": "node backend/scripts/provision-staff.mjs",
+    "staff:cloud-plan": "node backend/scripts/provision-staff.mjs --target=cloud-plan",
+    "ai:recorded": "node ai/run-fall-detector.mjs recorded",
+    "ai:webcam": "node ai/run-fall-detector.mjs webcam"
   },
   "dependencies": {
     "firebase": "12.6.0",

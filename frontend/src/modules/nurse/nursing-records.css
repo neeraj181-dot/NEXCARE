@@ -1,0 +1,73 @@
+.nursing-records {
+  display: grid;
+  gap: 18px;
+}
+
+.nursing-records > label {
+  max-inline-size: 36rem;
+}
+
+.nursing-records :is(select, input[type="number"], button) {
+  min-block-size: 44px;
+}
+
+.nursing-patient-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.nursing-patient-context div { min-inline-size: 0; }
+.nursing-patient-context dt,
+.nursing-observation header p { color: var(--muted); font-size: 13px; }
+.nursing-patient-context dd { margin: 2px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+
+.nursing-observation {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.nursing-observation form { max-inline-size: 52rem; }
+.nursing-observation h3,
+.nursing-record-section h3 { font-size: 17px; }
+
+.nursing-vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.nursing-vitals-grid small { color: var(--muted); font-size: inherit; font-weight: 500; }
+.nursing-observation .notice { margin: 0; }
+
+.nursing-record-section {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 16px;
+}
+
+.nursing-medication > section {
+  display: grid;
+  gap: 8px;
+  padding-block: 8px 12px;
+  min-inline-size: 0;
+}
+
+.nursing-medication > section + section { border-block-start: 1px solid var(--line); }
+
+@media (max-width: 850px) {
+  .nursing-vitals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nursing-records :is(select, input[type="number"], textarea) { font-size: 16px; }
+}

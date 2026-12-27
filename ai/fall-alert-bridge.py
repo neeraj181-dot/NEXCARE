@@ -1,0 +1,368 @@
+"""Run the local pose detector on a recording or an explicitly selected webcam."""
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+import uuid
+
+
+# Fictional sources. The camera key stays in the producer and is never displayed.
+WARDS = {'demo-a': 'Ward A', 'demo-b': 'Ward B', 'demo-icu': 'ICU'}
+DEFAULT_DETECTOR_DIR = Path(__file__).resolve().parent
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
+def stamp(value):
+    return {'timestampValue': value.isoformat(timespec='milliseconds').replace('+00:00', 'Z')}
+
+
+class LocalFirestore:
+    def __init__(self, source):
+        isolated = os.environ.get('NEXCARE_TEST') == 'patient'
+        project = 'demo-nexcare3-test' if isolated else 'demo-nexcare3'
+        firestore, hub = (18080, 14400) if isolated else (8080, 14410)
+        hub_url = f'http://127.0.0.1:{hub}'
+        self.ward_label = WARDS[source]
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
+        locator = Path(tempfile.gettempdir()) / f'hub-{project}.json'
+        if not locator.is_file() or hub_url not in json.loads(locator.read_text())['origins']:
+            raise ValueError(f'Start the local {project} Firebase emulators first.')
+        service = self.request(hub_url + '/emulators').get('firestore', {})
+        if service.get('host') != '127.0.0.1' or service.get('port') != firestore:
+            raise ValueError('The Firebase hub does not report the expected loopback Firestore emulator.')
+        self.url = f'http://127.0.0.1:{firestore}/v1/projects/{project}/databases/(default)/documents'
+        self.ward = self.url + '/wardMonitoring/' + quote(self.ward_label, safe='')
+        self.ward_document = f'projects/{project}/databases/(default)/documents/wardMonitoring/{self.ward_label}'
+        self.last_lease = None
+
+    def request(self, url, method='GET', payload=None, admin=False):
+        headers = {'Content-Type': 'application/json'}
+        if admin:
+            # Firestore emulator's privileged local writer. Never used by a browser or cloud endpoint.
+            headers['Authorization'] = 'Bearer owner'
+        body = json.dumps(payload).encode() if payload is not None else None
+        with self.opener.open(Request(url, body, headers, method=method), timeout=4) as response:
+            return json.load(response)
+
+    def publish(self, event, source, detected_at):
+        fields = {
+            'kind': {'stringValue': 'possible-fall'},
+            'source': {'stringValue': source},
+            'detectedAt': stamp(detected_at),
+            'acknowledgedAt': {'nullValue': None},
+            'acknowledgedBy': {'nullValue': None},
+        }
+        for attempt in range(3):
+            try:
+                self.request(self.ward + '/alerts?documentId=' + event, 'POST', {'fields': fields}, admin=True)
+                break
+            except HTTPError as error:
+                if error.code == 409:
+                    print(f'Already recorded: {event}', flush=True)
+                    return 'already-recorded'
+                if error.code < 500 or attempt == 2:
+                    raise
+            except (URLError, TimeoutError):
+                if attempt == 2:
+                    raise
+            time.sleep(0.3 * (attempt + 1))
+        print(f'Published {source} possible fall: {event}', flush=True)
+        return 'published'
+
+    def heartbeat(self, mode):
+        now = utc_now()
+        if self.last_lease:
+            condition = {'updateTime': self.last_lease}
+        else:
+            try:
+                existing = self.request(self.ward, admin=True)
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                condition = {'exists': False}
+            else:
+                expires = existing.get('fields', {}).get('expiresAt', {}).get('timestampValue')
+                if expires and datetime.fromisoformat(expires.replace('Z', '+00:00')) > now:
+                    raise RuntimeError('Another detector already holds the ward lease.')
+                condition = {'updateTime': existing['updateTime']}
+        fields = {'mode': {'stringValue': mode}, 'expiresAt': stamp(now + timedelta(seconds=15))}
+        self.last_lease = self.write_lease(fields, condition)
+
+    def write_lease(self, fields, condition):
+        write = {'update': {'name': self.ward_document, 'fields': fields}, 'currentDocument': condition}
+        return self.request(self.url + ':commit', 'POST', {'writes': [write]}, admin=True)['writeResults'][0]['updateTime']
+
+    def stop(self):
+        if self.last_lease is None:
+            return
+        try:
+            self.write_lease({
+                'mode': {'stringValue': 'disconnected'}, 'expiresAt': stamp(utc_now()),
+            }, {'updateTime': self.last_lease})
+        except (HTTPError, TimeoutError, URLError):
+            # The lease still expires if the process loses its connection or another replay took over.
+            pass
+
+
+def render_preview_frame(cv2_mod, frame, statuses, *, ward_label, status_text, alert_text, draw_pose=None):
+    """Draw non-identifying ward monitoring overlays onto a copy of the live frame."""
+    canvas = frame.copy()
+    for person in statuses:
+        det = getattr(person, 'detection', None)
+        if det is None:
+            continue
+        fall = bool(getattr(person, 'fall_detected', False))
+        state_val = getattr(getattr(person, 'fall_state', None), 'value', '')
+        if fall or state_val == 'Possible Fall':
+            color = (40, 60, 235)
+        elif state_val == 'Fall Candidate':
+            color = (0, 175, 245)
+        else:
+            color = (60, 195, 95)
+        if draw_pose is not None:
+            draw_pose(canvas, det, skeleton_color=color)
+        x1, y1, x2, y2 = (int(round(v)) for v in det.bbox)
+        cv2_mod.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+
+    height, width = canvas.shape[:2]
+    banner_h = 84
+    overlay = canvas.copy()
+    cv2_mod.rectangle(overlay, (0, 0), (width, min(banner_h, height)), (20, 26, 36), -1)
+    cv2_mod.addWeighted(overlay, 0.72, canvas, 0.28, 0, canvas)
+
+    is_alert = status_text == 'Possible fall detected'
+    status_color = (90, 110, 255) if is_alert else (120, 230, 150)
+    cv2_mod.putText(canvas, f'{ward_label}  |  {status_text}', (14, 26),
+                    cv2_mod.FONT_HERSHEY_SIMPLEX, 0.65, status_color, 2, cv2_mod.LINE_AA)
+    cv2_mod.putText(canvas, alert_text, (14, 52),
+                    cv2_mod.FONT_HERSHEY_SIMPLEX, 0.5, (235, 240, 248), 1, cv2_mod.LINE_AA)
+    cv2_mod.putText(canvas, 'Fictional local demo - Human verification required  |  Q/Esc stop  |  M flip',
+                    (14, 74), cv2_mod.FONT_HERSHEY_SIMPLEX, 0.44, (185, 195, 210), 1, cv2_mod.LINE_AA)
+    return canvas
+
+
+class OpenCVPreview:
+    """Local OpenCV preview window on the active live webcam stream."""
+
+    def __init__(self, ward_label, draw_pose=None, on_toggle_flip=None):
+        import cv2
+        self.cv2 = cv2
+        self.ward_label = ward_label
+        self.draw_pose = draw_pose
+        self.on_toggle_flip = on_toggle_flip
+        self.window_name = f'NexCare Live Fall Monitor - {ward_label} (Fictional Local Demo)'
+        self._opened = False
+
+    def show(self, frame, statuses, *, status_text, alert_text):
+        canvas = render_preview_frame(
+            self.cv2, frame, statuses,
+            ward_label=self.ward_label,
+            status_text=status_text,
+            alert_text=alert_text,
+            draw_pose=self.draw_pose,
+        )
+        if not self._opened:
+            self.cv2.namedWindow(self.window_name, self.cv2.WINDOW_NORMAL)
+            self._opened = True
+        self.cv2.imshow(self.window_name, canvas)
+        key = self.cv2.waitKey(1) & 0xFF
+        if key in (ord('q'), ord('Q'), 27):
+            return False
+        if key in (ord('m'), ord('M')) and self.on_toggle_flip is not None:
+            self.on_toggle_flip()
+        if self.cv2.getWindowProperty(self.window_name, self.cv2.WND_PROP_VISIBLE) < 1:
+            return False
+        return True
+
+    def close(self):
+        if self._opened:
+            try:
+                self.cv2.destroyWindow(self.window_name)
+            except self.cv2.error:
+                pass
+            self._opened = False
+
+
+def run_detector(bridge, detector_dir, *, clip=None, camera_index=None, show_preview=False, flip_horizontal=None):
+    weights = detector_dir / 'yolo11n-pose.pt'
+    if clip is not None and (not clip.is_file() or clip.suffix.lower() not in {'.mp4', '.avi', '.mov', '.mkv'}):
+        raise ValueError('Select a local recorded video file.')
+    if not weights.is_file() or not (detector_dir / 'fall_pose_model.pt').is_file():
+        raise ValueError('Point --detector-dir to the existing detector with both model files.')
+
+    sys.path.insert(0, str(detector_dir))
+    os.environ['YOLO_AUTOINSTALL'] = 'false'
+    os.environ.setdefault('YOLO_CONFIG_DIR', str(Path(tempfile.gettempdir()) / 'nexcare-yolo'))
+    import cv2
+    from camera import VideoFileSource, WebcamCamera
+    from config import MonitorConfig
+    from fall_detector import FallDetector
+    from patient_tracker import PatientBedTracker
+    from pose_detector import PoseDetector
+    from posture_classifier import PostureClassifier
+    import torch
+
+    torch.set_num_threads(2)
+    config = MonitorConfig()
+    pose = PoseDetector(model_path=str(weights), conf_threshold=config.person_conf_threshold,
+                        keypoint_conf_threshold=config.keypoint_conf_threshold, device='cpu',
+                        min_valid_keypoints=config.min_valid_keypoints, min_core_keypoints=config.min_core_keypoints,
+                        min_mean_keypoint_conf=config.min_mean_keypoint_conf, min_box_size_px=config.min_person_box_size_px,
+                        imgsz=config.inference_imgsz)
+    posture = PostureClassifier(config=config)
+    tracker = PatientBedTracker(config=config)
+    detector = FallDetector(config=config)
+    if not detector._ml_model.available:
+        raise RuntimeError('The existing fall classifier could not be loaded.')
+
+    def statuses(frame, elapsed):
+        detections = pose.detect(frame, use_tracking=True)
+        postures = [posture.classify(person, frame_shape=frame.shape) for person in detections]
+        return detector.update(detections, postures, timestamp=elapsed,
+                               track_ids=tracker.assign_track_ids(detections, elapsed), frame_shape=frame.shape)
+
+    if clip is not None:
+        with clip.open('rb') as stream:
+            fingerprint = hashlib.file_digest(stream, 'sha256').hexdigest()[:32]
+        process_stream(bridge, VideoFileSource(clip), statuses, 'recorded', 'clip-' + fingerprint)
+    elif camera_index is not None:
+        # Built-in Windows DirectShow webcams commonly deliver horizontally mirrored frames;
+        # un-mirror before inference so text is readable and pose overlays stay aligned.
+        flip_state = {'enabled': True if flip_horizontal is None else bool(flip_horizontal)}
+
+        def toggle_flip():
+            nonlocal detector
+            flip_state['enabled'] = not flip_state['enabled']
+            detector = FallDetector(config=config)
+            tracker.reset()
+            pose.reset_tracker()
+
+        preview = OpenCVPreview(
+            getattr(bridge, 'ward_label', 'Ward'),
+            draw_pose=pose.draw_pose,
+            on_toggle_flip=toggle_flip,
+        ) if show_preview else None
+        process_stream(
+            bridge, WebcamCamera(camera_index=camera_index), statuses, 'live',
+            'live-' + uuid.uuid4().hex, preview=preview,
+            transform_frame=(lambda frame: cv2.flip(frame, 1) if flip_state['enabled'] else frame),
+        )
+    else:
+        raise ValueError('Choose a local recording or an explicit camera index.')
+
+
+def process_stream(bridge, source, infer, mode, event_prefix, preview=None, transform_frame=None):
+    last_heartbeat = float('-inf')
+    last_alert = float('-inf')
+    active = {}
+    frames = episodes = alerts = 0
+    ward_label = getattr(bridge, 'ward_label', 'Ward')
+    alert_text = 'Alert status: None published'
+    try:
+        with source:
+            while True:
+                ok, frame = source.read()
+                if not ok:
+                    if mode == 'recorded':
+                        break
+                    time.sleep(0.05)
+                    continue
+                frames += 1
+                if transform_frame is not None:
+                    frame = transform_frame(frame)
+                elapsed = source.current_timestamp() if mode == 'recorded' else time.monotonic()
+                statuses = infer(frame, elapsed)
+                if time.monotonic() - last_heartbeat >= 3:
+                    bridge.heartbeat(mode)
+                    last_heartbeat = time.monotonic()
+                active = {track: last_seen for track, last_seen in active.items() if elapsed - last_seen < 3}
+                any_fall = any(getattr(status, 'fall_detected', False) for status in statuses)
+                for status in statuses:
+                    track = status.track_id
+                    if status.fall_detected:
+                        if track not in active:
+                            episodes += 1
+                            if mode == 'recorded' or elapsed - last_alert >= 12:
+                                event_id = f'{event_prefix}-{episodes}'
+                                try:
+                                    result = bridge.publish(event_id, mode, utc_now())
+                                except Exception:
+                                    alert_text = f'Alert publish failed ({ward_label})'
+                                    raise
+                                last_alert = elapsed
+                                if result == 'already-recorded':
+                                    alert_text = f'Alert already recorded in {ward_label} ({event_id})'
+                                else:
+                                    alerts += 1
+                                    if result == 'published':
+                                        alert_text = f'Confirmed alert published to {ward_label} ({event_id})'
+                                    else:
+                                        alert_text = f'Alert submitted to {ward_label} ({event_id})'
+                            else:
+                                alert_text = f'Cooldown active after confirmed {ward_label} alert'
+                        active[track] = elapsed
+                if preview is not None:
+                    status_text = 'Possible fall detected' if any_fall else 'Monitoring'
+                    if not preview.show(frame, statuses, status_text=status_text, alert_text=alert_text):
+                        print('Preview closed. Stopping detector.', flush=True)
+                        break
+    finally:
+        if preview is not None:
+            preview.close()
+        bridge.stop()
+    if not frames:
+        raise ValueError('No frames could be read from the source.')
+    print(f'Processed {frames} frames, detected {episodes} possible-fall episodes and submitted {alerts} alerts.', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', choices=WARDS, required=True)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('--video', type=Path)
+    inputs.add_argument('--camera-index', type=int, help='Explicitly open this local camera for the staged demo')
+    inputs.add_argument('--synthetic', type=uuid.UUID, metavar='EVENT_UUID')
+    parser.add_argument('--detector-dir', type=Path, default=DEFAULT_DETECTOR_DIR,
+                        help='Path to the local AI Patient Recognition detector folder')
+    parser.add_argument('--preview', action='store_true',
+                        help='Show an explicit opt-in local OpenCV preview window (live webcam mode only)')
+    parser.add_argument('--flip-horizontal', action=argparse.BooleanOptionalAction, default=None,
+                        help='Flip live webcam frames horizontally to correct mirrored camera feeds (default: enabled for live webcam)')
+    args = parser.parse_args()
+    if args.camera_index is not None and args.camera_index < 0:
+        parser.error('--camera-index must be zero or greater')
+    if args.preview and args.camera_index is None:
+        parser.error('--preview is supported only with --camera-index')
+    try:
+        bridge = LocalFirestore(args.source)
+        if args.synthetic:
+            bridge.publish('synthetic-' + args.synthetic.hex, 'synthetic', utc_now())
+        else:
+            run_detector(bridge, args.detector_dir.resolve(), clip=args.video.resolve() if args.video else None,
+                         camera_index=args.camera_index, show_preview=args.preview,
+                         flip_horizontal=args.flip_horizontal)
+    except KeyboardInterrupt:
+        print('Detector stopped.', flush=True)
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.exit(1, f'Fall alert bridge stopped: {error}\n')
+
+
+if __name__ == '__main__':
+    main()
