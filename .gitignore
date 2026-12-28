@@ -25,10 +25,11 @@ ai/data/
 ai/fall-experiment-*/
 ai/clip3-nexcare-preview/
 
-# Locally licensed model weights and staged footage
+# Locally licensed model weights and staged footage (allow only approved welcome demo video)
 *.pt
 *.onnx
 *.mp4
+!frontend/public/video1080.mp4
 *.avi
 *.mov
 ai/videos/

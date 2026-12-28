@@ -51,7 +51,7 @@ export function HandwritingPad({profile,admission}){
   </section>;
   return <section className="rx-paper handwriting-editor">
     <SheetHeader patientName={admission.patientName} patientId={admission.patient} doctor={profile.name} date={new Date().toLocaleDateString()} title="Handwritten prescription"/>
-    <div className="rx-body"><h4 className="rx-mark">? <span>Write on the sheet</span></h4>
+    <div className="rx-body"><h4 className="rx-mark">℞ <span>Write on the sheet</span></h4>
       <div className="handwriting-controls"><p><PenLine size={17}/> Use your mouse, touchscreen or pen.</p><div>
         <button type="button" className="outline" disabled={busy||!count} onClick={()=>{strokes.current.pop();setCount(strokes.current.length);paint();}}><Undo2 size={17}/> Undo</button>
         <button type="button" className="outline" disabled={busy||!count} onClick={clear}><Trash2 size={17}/> Clear</button>
@@ -61,7 +61,7 @@ export function HandwritingPad({profile,admission}){
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
       <p className="empty">Review your writing before saving. The signed sheet is sent to Pharmacy, where the pharmacist records the medicines supplied.</p>
     </div>
-    <footer className="rx-footer"><p>Signed under your logged-in doctor account.</p><button type="button" disabled={busy||!count} onClick={save}>{busy?'Saving.':'Save and sign handwritten sheet'}</button></footer>
+    <footer className="rx-footer"><p>Signed under your logged-in doctor account.</p><button type="button" disabled={busy||!count} onClick={save}>{busy?'Saving…':'Save and sign handwritten sheet'}</button></footer>
     {message&&<Notice>{message}</Notice>}
   </section>;
 }
@@ -97,7 +97,7 @@ function ShareForReview({row,patientName}){
 }
 export function DoctorHandwrittenSheets({admission}){
   const {rows,error}=useSheets(admission.patient,admission.stayId,false);
-  return <div className="rx-sheets"><h3>Saved handwritten prescriptions</h3>{error?<Notice>Handwritten history unavailable.</Notice>:rows===null?<p>Loading sheets.</p>:!rows.length?<p className="empty">No handwritten prescriptions saved yet.</p>:rows.map(row=><WrittenSheet key={row.id} row={row} patientName={admission.patientName} footer={<ShareForReview row={row} patientName={admission.patientName}/>}/>)}</div>;
+  return <div className="rx-sheets"><h3>Saved handwritten prescriptions</h3>{error?<Notice>Handwritten history unavailable.</Notice>:rows===null?<p>Loading sheets…</p>:!rows.length?<p className="empty">No handwritten prescriptions saved yet.</p>:rows.map(row=><WrittenSheet key={row.id} row={row} patientName={admission.patientName} footer={<ShareForReview row={row} patientName={admission.patientName}/>}/>)}</div>;
 }
 function HandwrittenDownload({row,rows,profile,stayId}){
   const [message,report]=useState('');
@@ -116,7 +116,7 @@ function HandwrittenDownload({row,rows,profile,stayId}){
 export function PatientHandwrittenSheets({profile,stayId}){
   const {rows,error}=useSheets(profile.patient,stayId,true);
   if(error) return <Notice>Handwritten prescription history unavailable.</Notice>;
-  if(!rows) return <p role="status">Loading signed prescriptions.</p>;
+  if(!rows) return <p role="status">Loading signed prescriptions…</p>;
   if(!rows.length) return <p className="empty">No signed handwritten prescriptions for this admission.</p>;
   return <div className="rx-sheets"><div><HandwrittenDownload rows={rows} profile={profile} stayId={stayId}/></div>{rows.map(row=><WrittenSheet key={row.id} row={row} patientName={profile.name}
     footer={<><PatientDispensingStatus sheetId={row.id} medicines={row.medicines}/><HandwrittenDownload row={row} profile={profile} stayId={stayId}/></>}/>)}</div>;

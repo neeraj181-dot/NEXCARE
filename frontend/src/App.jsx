@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { roles, initial } from './data.js';
 import { LAB_RESULTS_ENABLED } from './features.js';
-import { auth, cloudMode } from './firebase-local.js';
+import { auth, cloudMode, cloudStage } from './firebase-local.js';
 import { defaultRouteForRole, resolveVerifiedAccount, safeSignOut } from './authSession.js';
 import SignIn from './SignIn.jsx';
 import PatientActivation from './PatientActivation.jsx';
@@ -108,7 +108,7 @@ export default function App() {
     return <PatientActivation role={patientRole} />;
   }
   if (authState.status === 'checking') {
-    return <p role="status" style={{ padding: 24 }}>Checking NexCare session.</p>;
+    return <p role="status" style={{ padding: 24 }}>Checking NexCare session…</p>;
   }
   if (authState.status !== 'signed-in') {
     return <SignIn
@@ -118,12 +118,21 @@ export default function App() {
     />;
   }
   if (route.kind === 'login') {
-    return <p role="status" style={{ padding: 24 }}>Opening your NexCare workspace.</p>;
+    return <p role="status" style={{ padding: 24 }}>Opening your NexCare workspace…</p>;
   }
-  if (route.kind === 'denied') {
+  const verificationStage = ['staff-verification', 'patient-verification', 'patient-registration'].includes(cloudStage);
+  const admissionStage = cloudStage === 'reception-admission';
+  if (route.kind === 'denied' || ((verificationStage || admissionStage) && route.id !== authState.roleId)) {
     const requestedName = roles.find(r => r.id === route.id)?.name || 'requested';
     return <RoleMismatchBlock assignedRoleId={authState.roleId} requestedRoleName={requestedName} onSignOut={handleSignOut} />;
   }
+
+  if (cloudStage === 'staff-verification' || (verificationStage && !['reception', 'patient'].includes(authState.roleId)) ||
+      (admissionStage && !['reception', 'head-nurse', 'patient'].includes(authState.roleId))) return <main style={{ padding: 24 }}>
+    <h1>{route.role.name}</h1>
+    <p role="status">Staff identity and portal routing verified.</p>
+    <button type="button" onClick={handleSignOut}>Sign out</button>
+  </main>;
 
   return <ReceptionFirebase
     key={route.id + ':' + authState.user.uid}

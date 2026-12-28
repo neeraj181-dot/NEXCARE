@@ -1,4 +1,4 @@
-# NexCare 3 - frontend first
+# NexCare 3 — frontend first
 
 Reception, Head Nurse, Nurse, Doctor, Pharmacy and Patient use local Firebase Auth and Firestore. Use fictional data only. See [the local guide](FIREBASE-LOCAL.md) for first-time setup, sign-in, snapshots and recovery.
 

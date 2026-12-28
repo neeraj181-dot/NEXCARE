@@ -1,5 +1,5 @@
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
-import { db, receptionRef } from './firebase-local.js';
+import { db, receptionRef, cloudRegisteredPatients } from './firebase-local.js';
 import { suitable } from './bed-matching.js';
 
 const requestRef = patient => doc(db, 'placements', patient);
@@ -15,7 +15,8 @@ export function sendRequest({ id, patient, type, time, reference }) {
   return runTransaction(db, async tx => {
     const ref = requestRef(patient);
     const current = await tx.get(ref);
-    const patientRecord = (await tx.get(receptionRef)).data()?.patients.find(p => p.id === patient);
+    const registered = cloudRegisteredPatients ? (await tx.get(doc(db, 'patientRegistrations', patient))).data() : null;
+    const patientRecord = registered ?? (await tx.get(receptionRef)).data()?.patients.find(p => p.id === patient);
     check(patientRecord && typeof patientRecord.name === 'string' && patientRecord.name.trim().length > 0);
     check(!current.exists() || ['released','cancelled'].includes(current.data().status));
     tx.set(stayRef(id), { id, patient, type, time, reference, authorized: true, createdAt: serverTimestamp() });
@@ -90,7 +91,7 @@ export function markReady(bed) {
 
 export function assignStaff(request, role, uid, staffId, confirmed = false) {
   if (role !== 'nurse' && role !== 'doctor') throw Error('Select a staffing role.');
-  if (role === 'doctor' && !confirmed) throw Error('Confirm the medical team's instruction first.');
+  if (role === 'doctor' && !confirmed) throw Error('Confirm the medical team’s instruction first.');
   const uidKey = role+'Uid';
   return runTransaction(db, async tx => {
     const ref = requestRef(request.patient);

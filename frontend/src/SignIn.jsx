@@ -170,7 +170,7 @@ export default function SignIn({ externalError = '', verifying = false, onClearE
             {displayedError && <p role="alert" className="signin-error">{displayedError}</p>}
 
             <button className="signin-submit" disabled={submitting || locked} type="submit">
-              <span>{submitting ? 'Signing in.' : 'Sign in'}</span>
+              <span>{submitting ? 'Signing in…' : 'Sign in'}</span>
               <ArrowRight size={18} aria-hidden="true" />
             </button>
           </form>

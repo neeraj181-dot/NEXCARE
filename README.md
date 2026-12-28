@@ -23,7 +23,7 @@
 
 NexCare is an academic inpatient management project designed to bring admissions, bed allocation, nursing observations, prescriptions, dispensing and discharge information into one role-based application. The AI module monitors a designated ward camera and sends a **possible-fall alert** to the responsible nursing team.
 
-This structured repository contains the React application, Firebase emulator integration, and existing Python fall-detector source with recorded-video and opt-in webcam launchers. It uses fictional records and local services. **It is not a clinically validated hospital deployment.**
+This structured repository contains the React application (including an editorial welcome page with a simulated pose-monitoring clip), Firebase emulator and cloud pilot integrations, and the Python fall-detector bridge with recorded-video and opt-in webcam launchers. It uses fictional records. **It is not a clinically validated hospital deployment.**
 
 ## Project objectives
 
@@ -97,8 +97,8 @@ Possible falls are **assistive alerts requiring human verification**, not a medi
 | Layer | Technologies |
 |---|---|
 | Frontend | React JS, Vite, JavaScript/JSX, CSS |
-| Authentication | Firebase Authentication (local emulator) |
-| Database | Cloud Firestore Local Emulator, security rules and transactions |
+| Authentication | Firebase Authentication (local emulator & guarded cloud pilot) |
+| Database | Cloud Firestore (local emulator & scoped cloud rules, transactions) |
 | Computer vision | Python, OpenCV, Ultralytics YOLO11n-Pose, trained fall classifier |
 | Development | Node.js, npm, Java, Git and Python virtual environment |
 
@@ -139,11 +139,11 @@ This local-only script provisions the nine fictional staff profiles and generate
 npm run dev
 ```
 
-Open http://127.0.0.1:5173. The common login routes users by trusted Firebase role. Local patient accounts use the registration/activation workflow. Build using `npm run build`; compiled output is under `frontend/dist/`. The build is not yet a public cloud deployment.
+Open http://127.0.0.1:5173. The common login routes users by trusted Firebase role, and the welcome page embeds the approved simulated pose-analysis clip (`frontend/public/video1080.mp4`). Local patient accounts and cloud registered patients use the email-link activation workflow. Build using `npm run build`; compiled output is under `frontend/dist/`.
 
 ### 4. AI fall detection
 
-The AI source and bridge are included; **model weights, datasets, private videos and Python environments are intentionally not distributed**. Obtain the authorized original `yolo11n-pose.pt` and `fall_pose_model.pt` files, place them in `ai/`, and put a fictional staged test clip at `ai/videos/Actor_falling_in_hospital_ward_aa656199.mp4` (or supply a different clip with `--video`).
+The AI source and bridge are included; **model weights, datasets, private videos, credentials, and Python environments are intentionally not distributed**. Obtain the authorized original `yolo11n-pose.pt` and `fall_pose_model.pt` files, place them in `ai/`, and put a fictional staged test clip at `ai/videos/Actor_falling_in_hospital_ward_aa656199.mp4` (or supply a different clip with `--video`).
 
 ```powershell
 python -m venv ai/.venv
@@ -155,6 +155,13 @@ For an explicit opt-in webcam test, run from the repository root with the emulat
 
 ```powershell
 node ai/run-fall-detector.mjs webcam --confirm-webcam --source demo-a --camera-index 0 --preview
+```
+
+For the configured cloud pilot (see [cloud pilot guide](docs/FIREBASE-CLOUD.md)), the launcher automatically decrypts the Windows DPAPI-protected ward credential from ignored `.env.cloud-detector-credentials.local` under the operator's Windows account with no password prompt:
+
+```powershell
+node ai/run-fall-detector.mjs recorded --cloud --source demo-a
+node ai/run-fall-detector.mjs webcam --cloud --confirm-webcam --source demo-a --camera-index 0 --preview
 ```
 
 Ward camera source IDs: `demo-a` (Ward A), `demo-b` (Ward B), `demo-icu` (ICU). Stop with Q/Esc in the preview or Ctrl+C in its terminal. No live monitoring should occur without consent. Possible-fall alerts require human verification.
@@ -178,10 +185,9 @@ The default application is local-only and uses Firebase Auth and Firestore emula
 
 ## Roadmap
 
-- Complete guarded cloud Firebase account preparation and role-based access review.
-- Verify patient email activation and authorized cloud configuration.
+- Complete final clinical workflow validation on the guarded cloud Firebase pilot.
 - Prepare AWS hosting after verifying college requirements and authentication/security settings.
-- Future laboratory integration remains separate; lab menus are hidden. Medicine reminders are out of scope.
+- Future laboratory integration remains separate; lab menus are hidden. Medicine reminders remain separate from clinician prescriptions.
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 import { signOut } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
-import { auth, cloudBlocked, cloudMode, cloudProvisioned, db, staffRef } from './firebase-local.js';
+import { auth, cloudBlocked, cloudMode, cloudProvisioned, cloudStage, db, staffRef } from './firebase-local.js';
 import { clearPharmacySession } from './pharmacySession.js';
 
 export const ACTIVE_PORTAL_IDS = ['reception', 'head-nurse', 'nurse', 'doctor', 'pharmacy', 'patient'];
@@ -32,6 +32,9 @@ export async function resolveVerifiedAccount(user) {
   const profile = await getDocFromServer(staffRef(user.uid));
   const staffData = profile.data();
   const roleId = staffData?.role;
+  if (cloudStage === 'staff-verification' && roleId === 'patient') {
+    throw new RoleAccessError('cloud-blocked', cloudBlocked);
+  }
   if (!profile.exists() || !ACTIVE_PORTAL_IDS.includes(roleId)) {
     throw new RoleAccessError(
       profile.exists() ? 'invalid-role' : 'missing-role',
@@ -40,7 +43,10 @@ export async function resolveVerifiedAccount(user) {
         : 'No portal role is assigned to this account. Contact an administrator.'
     );
   }
-  if ((staffData.uid && staffData.uid !== user.uid) || (staffData.email && staffData.email !== user.email)) {
+  const profileMatches = cloudMode
+    ? staffData.pilot === true && staffData.uid === user.uid && staffData.email === user.email
+    : (!staffData.uid || staffData.uid === user.uid) && (!staffData.email || staffData.email === user.email);
+  if (!profileMatches) {
     throw new RoleAccessError(
       'roster-mismatch',
       cloudMode ? 'Account does not match the cloud profile.' : 'Account does not match the local profile.'

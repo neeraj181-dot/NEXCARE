@@ -1,21 +1,23 @@
-import {createRequire} from 'node:module';
-import {fileURLToPath} from 'node:url';
 import {activationMiddleware, createActivation, validId} from './service.mjs';
+import {openActivationOperator} from './operator.mjs';
+import {createPatientRegistration, registrationStage} from './patient-registration.mjs';
+import {createRegisteredActivation} from './registered-activation.mjs';
 
-export function cloudActivationPlugin(config, env, reviewed) {
-  const enabled = reviewed && env.NEXCARE_CLOUD_ACTIVATION === 'fictional-pilot';
+export function cloudActivationPlugin(config, env, stage) {
+  const normal = [registrationStage, 'reception-admission', 'ready'].includes(stage) && env.NEXCARE_CLOUD_ACTIVATION === 'registered-patients';
+  const pilot = ['patient-verification', 'ready'].includes(stage) && env.NEXCARE_CLOUD_ACTIVATION === 'fictional-pilot';
   let service;
   let load;
-  if (enabled) {
+  if (normal || pilot) {
     const patientId = env.NEXCARE_CLOUD_ACTIVATION_PATIENT_ID?.trim();
     const inbox = env.NEXCARE_CLOUD_ACTIVATION_INBOX?.trim().toLowerCase();
-    if (!validId(patientId) || !inbox || inbox.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inbox)) {
+    if (pilot && (!validId(patientId) || !inbox || inbox.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inbox))) {
       throw Error('Set the one fictional patient ID and approved inbox in the ignored cloud settings.');
     }
-    if (process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIRESTORE_EMULATOR_HOST) {
-      throw Error('Unset Firebase emulator variables before starting the separate cloud activation server.');
+    if (stage === 'patient-verification' && patientId !== 'P-1001') {
+      throw Error('The one-record Reception pilot must use P-1001.');
     }
-    load = () => service ??= connect(config, patientId, inbox).catch(error => {
+    load = () => service ??= connect(config, {normal, patientId, inbox, stage}, env.NEXCARE_CLOUD_ACTIVATION_FIREBASE_CLI_LIB).catch(error => {
       service = undefined;
       throw error;
     });
@@ -24,16 +26,13 @@ export function cloudActivationPlugin(config, env, reviewed) {
     name:'nexcare-cloud-activation',
     configureServer(server) {
       server.middlewares.use(activationMiddleware(load));
+      server.httpServer?.once('close', () => { void service?.then(active => active.close()).catch(() => {}); });
     }
   };
 }
 
-async function connect(config, patientId, inbox) {
-  const require = createRequire(fileURLToPath(new URL('./package.json', import.meta.url)));
-  const {initializeApp, applicationDefault} = require('firebase-admin/app');
-  const {getFirestore} = require('firebase-admin/firestore');
-  const {getAuth} = require('firebase-admin/auth');
-  const app = initializeApp({projectId:config.projectId, credential:applicationDefault()}, 'nexcare-patient-activation');
+async function connect(config, {normal, patientId, inbox, stage}, cliDirectory) {
+  const {db, auth, close} = await openActivationOperator(config.projectId, cliDirectory);
   const call = async (action, payload) => {
     const url = new URL('https://identitytoolkit.googleapis.com/v1/accounts:' + action);
     url.searchParams.set('key', config.apiKey);
@@ -41,7 +40,11 @@ async function connect(config, patientId, inbox) {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
       redirect:'error', signal:AbortSignal.timeout(10_000)
     });
-    if (!response.ok) throw Error('Firebase email action failed');
+    if (!response.ok) {
+      const {error} = await response.json().catch(() => ({}));
+      const code = /^[A-Z][A-Z0-9_]{1,79}(?=\s*:|$)/.exec(error?.message ?? '')?.[0] ?? 'FIREBASE_ERROR';
+      throw Object.assign(Error('Firebase email action failed'), {code,status:response.status});
+    }
     return response.json();
   };
   const emailLink = {
@@ -50,5 +53,6 @@ async function connect(config, patientId, inbox) {
     }),
     redeem:(email, oobCode) => call('signInWithEmailLink', {email, oobCode})
   };
-  return createActivation({db:getFirestore(app), auth:getAuth(app), emailLink, patientId, inbox});
+  if (normal) return {close, ...createRegisteredActivation({db, auth, emailLink, stage}), ...createPatientRegistration({db, auth, stage})};
+  return {close, ...createActivation({db, auth, emailLink, patientId, inbox, stage, singleSend:stage === 'patient-verification'})};
 }

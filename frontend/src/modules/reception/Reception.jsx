@@ -93,7 +93,7 @@ function Overview({ s }) {
   </>;
 }
 
-function Registration({ s, update, openQueue, staffId }) {
+function Registration({ s, update, openQueue, staffId, registrationOnly, registerPatient, correctEmail }) {
   const selectionKey = 'nexcare.reception.selected.' + staffId;
   const [selected, setSelected] = useState(() => {
     try {
@@ -121,6 +121,7 @@ function Registration({ s, update, openQueue, staffId }) {
   const [invalid, setInvalid] = useState('');
   const [saving, setSaving] = useState(false);
   const [emergencyId, setEmergencyId] = useState('');
+  const [editingEmail, setEditingEmail] = useState('');
   const patient = s.patients.find(p => p.id === selected);
   const bed = occupiedBy(s, selected);
   const waiting = pending(s).find(a => a.patient === selected);
@@ -150,14 +151,21 @@ function Registration({ s, update, openQueue, staffId }) {
       return reject('phone', 'Enter a contact number with 7 to 15 digits.');
     }
     const email = data.email.trim().toLowerCase();
-    if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    if (((registrationOnly || registerPatient) && !email) || (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))) {
       return reject('email', 'Enter a valid email address for Patient Portal activation.');
     }
     if (email) details.email = email;
+    if (registerPatient && email !== data.confirmEmail.trim().toLowerCase()) {
+      return reject('confirmEmail', 'Enter the same email address twice.');
+    }
+    if (registrationOnly || registerPatient) {
+      details.age = String(Number(data.age));
+      details.phone = digits(details.phone);
+    }
     setSaving(true); setFormError(''); setInvalid('');
     try {
       const temporaryId = patient?.temporary ? patient.id : '';
-      const id = await update(patients => {
+      const id = registerPatient ? await registerPatient({...details, confirmEmail:data.confirmEmail}) : await update(patients => {
         if (duplicate(patients, details)) {
           throw Object.assign(Error('Possible duplicate. Review the matching records before continuing.'), {code:'duplicate-patient'});
         }
@@ -179,6 +187,22 @@ function Registration({ s, update, openQueue, staffId }) {
       if (error.code === 'duplicate-patient' && !patient) {
         setShowAll(false); setPage(0); setSearchText(details.name); setQuery(normalize(details.name));
       }
+      setFormError(registrationError(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveEmail(event) {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true); setFormError(''); report('');
+    try {
+      const {email, confirmEmail} = field(event);
+      await correctEmail({id:patient.id, email, confirmEmail});
+      setEditingEmail('');
+      report('The next activation request will use the updated email.');
+    } catch (error) {
       setFormError(registrationError(error));
     } finally {
       setSaving(false);
@@ -217,7 +241,7 @@ function Registration({ s, update, openQueue, staffId }) {
     }
   }
 
-  const registrationForm = (!patient || patient.temporary) && <form onSubmit={register} noValidate className="reg-form"
+  const registrationForm = (!patient || patient.temporary) && (!registrationOnly || registerPatient || !s.patients.length) && <form onSubmit={register} noValidate className="reg-form"
     onChange={() => {setFormError('');setInvalid('');}}>
     <Field label="Full name"><input name="name" required maxLength={80} aria-invalid={invalid==='name'} placeholder="Enter full name" /></Field>
     <div className="reg-fields">
@@ -227,16 +251,17 @@ function Registration({ s, update, openQueue, staffId }) {
       </Field>
     </div>
     <Field label="Contact phone"><input name="phone" type="tel" required maxLength={24} aria-invalid={invalid==='phone'} placeholder="Enter contact number" /></Field>
-    <Field label="Email for Patient Portal activation (optional)">
-      <input name="email" type="email" autoComplete="email" maxLength={254} aria-invalid={invalid==='email'} placeholder="patient@example.com" />
+    <Field label={registerPatient ? 'Email for Patient Portal activation' : registrationOnly ? 'Approved test inbox for activation' : 'Email for Patient Portal activation (optional)'}>
+      <input name="email" type="email" autoComplete="email" required={Boolean(registrationOnly || registerPatient)} maxLength={254} aria-invalid={invalid==='email'} placeholder="patient@example.com" />
     </Field>
+    {registerPatient && <Field label="Confirm patient email"><input name="confirmEmail" type="email" autoComplete="off" required maxLength={254} aria-invalid={invalid==='confirmEmail'} /></Field>}
     {formError && <p role="alert" className="notice">{formError}</p>}
     <button type="submit" disabled={saving}>{saving?'Saving…':patient?'Complete identification':'Register patient'}</button>
   </form>;
 
   return <section className="reg-workspace" aria-label="Patient registration">
     <header className="reg-header">
-      <div><h2>Identify the patient</h2><p>Find or register a patient, then record clinical authorization for admission.</p></div>
+      <div><h2>Identify the patient</h2><p>{registrationOnly ? (registerPatient ? 'Register patients and confirm their activation email.' : 'Register one fictional patient for the cloud activation test.') : 'Find or register a patient, then record clinical authorization for admission.'}</p></div>
 
     </header>
     {message && <Notice>{message}</Notice>}
@@ -279,15 +304,15 @@ function Registration({ s, update, openQueue, staffId }) {
         </div>
         <section className="reg-card">
           <div className="reg-card-heading"><span className="reg-icon"><UserRoundPlus size={23} aria-hidden="true"/></span><div><h3>Register a new patient</h3><p>Create a record only if the patient is not already registered.</p></div></div>
-          {registrationForm}
+          {registrationForm || (registrationOnly && <Notice>The fictional pilot registration is already saved.</Notice>)}
         </section>
       </div>
-      <section className="reg-emergency"><AlertCircle size={23} aria-hidden="true"/><div><h3>Emergency admission</h3><p>Emergency care can begin immediately. If identity is unknown, use one temporary ID until details are available.</p></div>
+      {!registrationOnly && !registerPatient && <section className="reg-emergency"><AlertCircle size={23} aria-hidden="true"/><div><h3>Emergency admission</h3><p>Emergency care can begin immediately. If identity is unknown, use one temporary ID until details are available.</p></div>
         <button type="button" className="outline" onClick={temporaryRecord} disabled={saving}>Create emergency ID</button>
-      </section>
+      </section>}
     </> : <>
       <section className="reg-card reg-saved">
-        <div className="reg-card-heading"><span className="reg-icon"><ClipboardCheck size={23} aria-hidden="true"/></span><div><h3>{patient.temporary ? 'Temporary patient record' : 'Saved patient record'}</h3><p>Continue to clinical authorization or find another patient.</p></div></div>
+        <div className="reg-card-heading"><span className="reg-icon"><ClipboardCheck size={23} aria-hidden="true"/></span><div><h3>{patient.temporary ? 'Temporary patient record' : 'Saved patient record'}</h3><p>{registrationOnly ? 'Use this hospital ID on the patient activation page.' : 'Continue to clinical authorization or find another patient.'}</p></div></div>
         <div className="reg-patient-title"><strong>{patient.name}</strong><Tag>{patient.id}</Tag></div>
         {!patient.temporary && <dl className="reg-patient-details">
           <div><dt>Age</dt><dd>{patient.age ?? 'Not recorded'}</dd></div>
@@ -295,12 +320,19 @@ function Registration({ s, update, openQueue, staffId }) {
           <div><dt>Contact phone</dt><dd>{patient.phone || 'Not recorded'}</dd></div>
           <div><dt>Email</dt><dd>{patient.email || 'Not recorded'}</dd></div>
         </dl>}
+        {correctEmail && patient.activated === false && (editingEmail === patient.id ?
+          <form className="reg-form" onSubmit={saveEmail}>
+            <Field label="New activation email"><input name="email" type="email" required maxLength={254} /></Field>
+            <Field label="Confirm new activation email"><input name="confirmEmail" type="email" required maxLength={254} /></Field>
+            {formError && <p role="alert" className="notice">{formError}</p>}
+            <button disabled={saving}>Save email correction</button>
+          </form> : <button type="button" className="outline" onClick={() => {setEditingEmail(patient.id);setFormError('');}}>Correct email</button>)}
         <button className="outline" disabled={saving} onClick={() => {select('');report('');setFormError('');setInvalid('');setQuery('');setSearchText('');setShowAll(false);setPage(0);}}>
           <ArrowLeft size={17} aria-hidden="true"/> Find another patient
         </button>
       </section>
       {patient.temporary && <section className="reg-card"><div className="reg-card-heading"><span className="reg-icon"><UserRoundPlus size={23} aria-hidden="true"/></span><div><h3>Complete identification</h3><p>Keep the existing temporary hospital ID.</p></div></div>{registrationForm}</section>}
-      <section className="reg-card">
+      {!registrationOnly && <section className="reg-card">
         <div className="reg-card-heading"><span className="reg-icon"><ClipboardCheck size={23} aria-hidden="true"/></span><div><h3>Clinical authorization</h3><p>Record the admission instruction from clinical staff.</p></div></div>
         {bed ? <Notice>Already admitted · {bed.ward} · {bed.id}</Notice> : waiting ? <>
           <p className="empty">{waiting.type} · {allocationLabel(s, waiting)}</p>
@@ -315,7 +347,7 @@ function Registration({ s, update, openQueue, staffId }) {
           <label><span><input type="checkbox" name="authorized" required style={{width:'auto'}} /> Clinical staff have authorized inpatient admission.</span></label>
           <button>Send bed request to Head Nurse</button>
         </form>}
-      </section>
+      </section>}
     </>}
   </section>;
 }
@@ -373,7 +405,7 @@ function AssignedBeds({ s }) {
   </Panel>;
 }
 
-export function Reception({ s, update, staffId }) {
+export function Reception({ s, update, staffId, registrationOnly = false, registerPatient, correctEmail }) {
   const section = useContext(SectionContext);
   const [selected, select] = useState('');
   function openQueue(patient) {
@@ -383,7 +415,8 @@ export function Reception({ s, update, staffId }) {
 
   switch (section) {
     case 'patient-registration':
-      return <Registration s={s} update={update} openQueue={openQueue} staffId={staffId} />;
+      return <Registration s={s} update={update} openQueue={openQueue} staffId={staffId} registrationOnly={registrationOnly}
+        registerPatient={registerPatient} correctEmail={correctEmail} />;
     case 'admissions':
       return <Admissions s={s} selected={selected} select={select} staffId={staffId} />;
     case 'assigned-beds':

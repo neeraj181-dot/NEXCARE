@@ -44,7 +44,7 @@ function CloudActivationUnavailable({role, checking}) {
       <PortalArt role={role} portrait />
       <div>
         <h1>{checking ? 'Checking cloud activation' : 'Cloud patient activation unavailable'}</h1>
-        <p role="status">{checking ? 'Checking pilot access.' : 'The fictional pilot must be provisioned and reviewed before activation opens.'}</p>
+        <p role="status">{checking ? 'Checking pilot access…' : 'The fictional pilot must be provisioned and reviewed before activation opens.'}</p>
       </div>
     </div>
   </PortalPage>;
@@ -118,7 +118,7 @@ export default function PatientActivation({ role }) {
           <img className="signin-brand" src="/nexcare-wordmark.svg" alt="NexCare" width="154" />
           <h1>{complete ? 'Patient account activated' : session ? 'Set your password' : 'Activate your patient account'}</h1>
           {complete ? <p>You can now sign in with your {cloudMode ? 'registered email' : 'patient ID'} and password.</p> :
-            session ? <p>Email verified. Choose a password with at least 8 characters.</p> :
+            session ? <p>Email verified. Choose a password with at least {cloudMode ? 15 : 8} characters.</p> :
             link ? <p>Verify your email to continue activating your patient account.</p> :
             <p>Enter the patient ID issued by reception to request an activation link.</p>}
           {!complete && !link && <>
@@ -129,16 +129,16 @@ export default function PatientActivation({ role }) {
           {session && <>
             <label htmlFor="activation-password">New password</label>
             <input id="activation-password" name="password" type="password" autoComplete="new-password"
-              minLength={8} maxLength={128} required />
+              minLength={cloudMode ? 15 : 8} maxLength={128} required />
             <label htmlFor="activation-confirm">Confirm password</label>
             <input id="activation-confirm" name="confirm" type="password" autoComplete="new-password"
-              minLength={8} maxLength={128} required />
+              minLength={cloudMode ? 15 : 8} maxLength={128} required />
           </>}
           {error && <p role="alert">{error}</p>}
           {status && <p role="status">{status}</p>}
           {complete ? <a className="signin-secondary" href="#/login">Go to sign in</a> :
             <button disabled={busy} type="submit">
-              {busy ? 'Please wait.' : session ? 'Set password' : link ? 'Verify email' : 'Request activation link'}
+              {busy ? 'Please wait…' : session ? 'Set password' : link ? 'Verify email' : 'Request activation link'}
               <ArrowRight size={19} />
             </button>}
           {error && link && <button type="button" className="signin-secondary" onClick={() => {

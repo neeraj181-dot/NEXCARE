@@ -8,7 +8,9 @@ const isolated = import.meta.env.MODE === 'patient-test' || (typeof __NEXCARE_TE
 const projectId = isolated ? 'demo-nexcare3-test' : 'demo-nexcare3';
 const cloud = typeof __NEXCARE_CLOUD__ !== 'undefined' ? __NEXCARE_CLOUD__ : null;
 export const cloudMode = cloud !== null;
-export const cloudReviewRecorded = cloud?.reviewed === true;
+export const cloudStage = cloud?.stage ?? '';
+export const cloudRegisteredPatients = cloud?.registeredPatients === true;
+export const cloudReviewRecorded = Boolean(cloudStage);
 if (cloudMode && (isolated || location.origin !== 'http://localhost:5175')) {
   throw new Error('Open the separate NexCare cloud pilot at http://localhost:5175.');
 }
@@ -28,7 +30,7 @@ export async function cloudProvisioned() {
   try {
     const state = (await getDocFromServer(doc(db,'nexcareMeta','readiness'))).data();
     return state?.projectId === cloud.config.projectId && state.schemaVersion === 2
-      && state.environment === 'fictional-pilot' && state.status === 'ready';
+      && state.environment === 'fictional-pilot' && state.status === cloudStage;
   } catch {
     return false;
   }

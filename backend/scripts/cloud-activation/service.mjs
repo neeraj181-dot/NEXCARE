@@ -1,4 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto';
+import {RegistrationError} from './patient-registration.mjs';
 
 export const origin = 'http://localhost:5175';
 export const prefix = '/__nexcare/cloud-activation';
@@ -9,15 +10,29 @@ const secret = () => randomBytes(32).toString('hex');
 const proof = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const normalize = email => typeof email === 'string' ? email.trim().toLowerCase() : '';
 export const validId = id => typeof id === 'string' && /^P-[0-9]{1,15}$/.test(id);
-export const ready = state => state?.projectId === 'nexcare-33d19' &&
-  state.schemaVersion === 2 && state.environment === 'fictional-pilot' && state.status === 'ready';
+export const ready = (state, stage = 'ready') => ['patient-verification', 'ready'].includes(stage) &&
+  state?.projectId === 'nexcare-33d19' && state.schemaVersion === 2 && state.environment === 'fictional-pilot' && state.status === stage;
 
-export function createActivation({db, auth, emailLink, patientId, inbox, now = Date.now}) {
+// Durable shared request limit. Contains no patient IDs or IP addresses.
+export function activationRateLimit(db, now, permits) {
+  const marker = db.doc('nexcareMeta/readiness');
+  const limit = db.doc('cloudActivationLimits/pilot');
+  return db.runTransaction(async tx => {
+    if (!permits((await tx.get(marker)).data())) return false;
+    const old = (await tx.get(limit)).data();
+    const time = now();
+    const count = old?.resetAt > time ? old.count : 0;
+    if (count >= 20) return false;
+    tx.set(limit, {count:count + 1, resetAt:count ? old.resetAt : time + 60_000});
+    return true;
+  });
+}
+
+export function createActivation({db, auth, emailLink, patientId, inbox, stage = 'ready', singleSend = false, now = Date.now}) {
   const ref = path => db.doc(path);
   const registry = ref('receptionData/demo');
   const activation = ref('cloudActivation/' + patientId);
   const binding = ref('cloudPatientBindings/' + patientId);
-  const limit = ref('cloudActivationLimits/pilot');
   const readiness = ref('nexcareMeta/readiness');
   const existing = db.collection('patientRoster').where('patient', '==', patientId).limit(1);
 
@@ -32,28 +47,17 @@ export function createActivation({db, auth, emailLink, patientId, inbox, now = D
     return patient;
   }
 
-  // Durable shared limit. Contains no submitted patient IDs or IP addresses.
-  async function enabledAndWithinLimit() {
-    return db.runTransaction(async tx => {
-      if (!ready((await tx.get(readiness)).data())) return false;
-      const old = (await tx.get(limit)).data();
-      const time = now();
-      const count = old?.resetAt > time ? old.count : 0;
-      if (count >= 20) return false;
-      tx.set(limit, {count:count + 1, resetAt:count ? old.resetAt : time + 60_000});
-      return true;
-    });
-  }
+  const enabledAndWithinLimit = () => activationRateLimit(db, now, data => ready(data,stage));
 
   async function begin(id) {
     if (id !== patientId) return;
     const token = secret();
     const uid = await db.runTransaction(async tx => {
-      const [state, people, bound, roster] = await Promise.all([
-        tx.get(activation), tx.get(registry), tx.get(binding), tx.get(existing)
+      const [state, people, bound, roster, pilot] = await Promise.all([
+        tx.get(activation), tx.get(registry), tx.get(binding), tx.get(existing), tx.get(readiness)
       ]);
       const old = state.data();
-      if (!registration(people) || bound.exists || !roster.empty ||
+      if (!ready(pilot.data(),stage) || !registration(people) || bound.exists || !roster.empty || (singleSend && old) ||
           old?.phase === 'finishing' || old?.phase === 'complete' || old?.expires > now()) return null;
       const uid = old?.uid ?? 'nexcare-pilot-' + secret();
       tx.set(activation, {uid, phase:'pending', link:hash(token), expires:now() + lifetime});
@@ -85,22 +89,22 @@ export function createActivation({db, auth, emailLink, patientId, inbox, now = D
     if (identity.uid !== state.uid || identity.email_verified !== true || normalize(identity.email) !== inbox) return null;
     const session = secret();
     return db.runTransaction(async tx => {
-      const [current, people] = await Promise.all([tx.get(activation), tx.get(registry)]);
-      if (!matches(current.data()) || !registration(people)) return null;
+      const [current, people, pilot] = await Promise.all([tx.get(activation), tx.get(registry), tx.get(readiness)]);
+      if (!ready(pilot.data(),stage) || !matches(current.data()) || !registration(people)) return null;
       tx.set(activation, {uid:state.uid, phase:'verified', session:hash(session), expires:now() + lifetime});
       return session;
     });
   }
 
   async function finish(session, password) {
-    if (!proof(session) || typeof password !== 'string' || password.length < 8 || password.length > 128) return false;
+    if (!proof(session) || typeof password !== 'string' || password.length < 15 || password.length > 128) return false;
     const lock = hash(secret());
     const uid = await db.runTransaction(async tx => {
-      const [current, people, bound, roster] = await Promise.all([
-        tx.get(activation), tx.get(registry), tx.get(binding), tx.get(existing)
+      const [current, people, bound, roster, pilot] = await Promise.all([
+        tx.get(activation), tx.get(registry), tx.get(binding), tx.get(existing), tx.get(readiness)
       ]);
       const state = current.data();
-      if (!registration(people) || bound.exists || !roster.empty || state?.phase !== 'verified' ||
+      if (!ready(pilot.data(),stage) || !registration(people) || bound.exists || !roster.empty || state?.phase !== 'verified' ||
           state.expires <= now() || state.session !== hash(session)) return null;
       const role = await tx.get(ref('staff/' + state.uid));
       if (role.exists) return null;
@@ -120,9 +124,9 @@ export function createActivation({db, auth, emailLink, patientId, inbox, now = D
       ]);
       const state = current.data();
       const patient = registration(people);
-      if (!patient || !roster.empty || !ready(pilot.data()) || state?.phase !== 'finishing' ||
+      if (!patient || !roster.empty || !ready(pilot.data(),stage) || state?.phase !== 'finishing' ||
           state.uid !== uid || state.lock !== lock) return false;
-      tx.create(ref('staff/' + uid), {role:'patient'});
+      tx.create(ref('staff/' + uid), {uid, email:inbox, role:'patient', pilot:true});
       tx.create(ref('patientRoster/' + uid), {uid, patient:patientId, email:inbox, name:patient.name});
       tx.create(binding, {uid});
       tx.set(activation, {uid, phase:'complete'});
@@ -130,7 +134,7 @@ export function createActivation({db, auth, emailLink, patientId, inbox, now = D
     });
   }
 
-  const isReady = async () => ready((await readiness.get()).data());
+  const isReady = async () => ready((await readiness.get()).data(),stage);
   return {isReady, enabledAndWithinLimit, begin, verify, finish};
 }
 
@@ -158,17 +162,23 @@ export function activationMiddleware(load) {
       const enabled = load ? await load().then(service => service.isReady()).catch(() => false) : false;
       return reply(200, {enabled});
     }
-    if (req.method !== 'POST' || req.headers.origin !== origin ||
-        req.headers['content-type'] !== 'application/json' || !['start','verify','finish'].includes(action)) return reply(403);
+    const registrationAction = action === 'register' || action === 'correctEmail';
+    if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['content-type'] !== 'application/json' ||
+        (!registrationAction && !['start','verify','finish'].includes(action))) return reply(403);
     if (!load) return reply(503, {error:'Cloud activation is unavailable.'});
     try {
       const body = await readBody(req);
       const activation = await load();
+      if (registrationAction) {
+        const bearer = /^Bearer ([^\s]+)$/.exec(req.headers.authorization ?? '')?.[1];
+        if (!bearer || typeof activation[action] !== 'function') return reply(403, {error:'Reception registration is unavailable.'});
+        return reply(200, await activation[action](bearer, body));
+      }
       const allowed = await activation.enabledAndWithinLimit();
       if (action === 'start') {
         // Same response and timing irrespective of registration or delivery eligibility.
         reply(200);
-        if (allowed && validId(body?.id)) void activation.begin(body.id).catch(() => {});
+        if (allowed && validId(body?.id) && Object.keys(body).length === 1) void activation.begin(body.id).catch(() => {});
         return;
       }
       if (!allowed) return reply(400, {error:failure});
@@ -176,8 +186,12 @@ export function activationMiddleware(load) {
         const session = await activation.verify(body?.token, body?.code);
         if (session) return reply(200, {session});
       } else if (await activation.finish(body?.session, body?.password)) return reply(200);
-    } catch {
+    } catch (error) {
       if (action === 'start') return reply(200);
+      if (registrationAction) {
+        const safe = error instanceof RegistrationError;
+        return reply(safe ? error.status : 503, {error:safe ? error.message : 'The registration service is unavailable.'});
+      }
     }
     return reply(400, {error:failure});
   };

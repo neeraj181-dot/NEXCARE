@@ -1,6 +1,9 @@
 """Run the local pose detector on a recording or an explicitly selected webcam."""
 
 import argparse
+import base64
+import ctypes
+import ctypes.wintypes
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -10,7 +13,7 @@ import sys
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import uuid
 
@@ -114,11 +117,214 @@ class LocalFirestore:
             return
         try:
             self.write_lease({
-                'mode': {'stringValue': 'disconnected'}, 'expiresAt': stamp(utc_now()),
+                'mode': {'stringValue': 'disconnected'}, 'expiresAt': stamp(utc_now() - timedelta(seconds=10)),
             }, {'updateTime': self.last_lease})
         except (HTTPError, TimeoutError, URLError):
             # The lease still expires if the process loses its connection or another replay took over.
             pass
+
+
+DEFAULT_DETECTOR_CREDENTIALS_PATH = DEFAULT_DETECTOR_DIR.parent / '.env.cloud-detector-credentials.local'
+
+
+def load_cloud_web_key():
+    key = os.environ.get('NEXCARE_DETECTOR_WEB_KEY') or os.environ.get('NEXCARE_CLOUD_API_KEY', '')
+    if key:
+        return key.strip()
+    env_file = DEFAULT_DETECTOR_DIR.parent / '.env.cloud.local'
+    if not env_file.is_file():
+        return ''
+    values = {}
+    for raw in env_file.read_text(encoding='utf-8').splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        name, val = line.split('=', 1)
+        values[name.strip()] = val.strip().strip('"').strip("'")
+    if values.get('NEXCARE_CLOUD_PROJECT_ID') != CloudFirestore.PROJECT:
+        return ''
+    return values.get('NEXCARE_CLOUD_API_KEY', '')
+
+
+class _DataBlob(ctypes.Structure):
+    _fields_ = [
+        ('cbData', ctypes.wintypes.DWORD),
+        ('pbData', ctypes.POINTER(ctypes.c_byte)),
+    ]
+
+
+def unprotect_dpapi_windows(encoded_text):
+    if not sys.platform.startswith('win'):
+        raise ValueError('Cloud detector DPAPI credentials require Windows.')
+    try:
+        raw = base64.b64decode(encoded_text.strip(), validate=True)
+    except (ValueError, TypeError):
+        raise ValueError('Encrypted cloud detector credential file is invalid.') from None
+    if not raw:
+        raise ValueError('Encrypted cloud detector credential file is empty.')
+
+    buf = (ctypes.c_byte * len(raw)).from_buffer_copy(raw)
+    in_blob = _DataBlob(len(raw), buf)
+    out_blob = _DataBlob()
+    # CRYPTPROTECT_UI_FORBIDDEN = 0x1: non-interactive decryption under current Windows user.
+    ok = ctypes.windll.crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob), None, None, None, None, 0x1, ctypes.byref(out_blob)
+    )
+    if not ok:
+        raise ValueError('Could not decrypt the cloud detector credential under the current Windows account.')
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData).decode('utf-8')
+    except UnicodeDecodeError:
+        raise ValueError('Decrypted cloud detector credential is corrupted.') from None
+    finally:
+        if out_blob.pbData:
+            ctypes.memset(out_blob.pbData, 0, out_blob.cbData)
+            ctypes.windll.kernel32.LocalFree(out_blob.pbData)
+
+
+def load_cloud_credentials(ward_label, credentials_path=DEFAULT_DETECTOR_CREDENTIALS_PATH):
+    path = Path(credentials_path)
+    if not path.is_file():
+        raise ValueError(f'Encrypted cloud detector credential file not found: {path}')
+    try:
+        encoded = path.read_text(encoding='utf-8')
+    except OSError:
+        raise ValueError(f'Could not read encrypted cloud detector credential file: {path}') from None
+
+    plaintext = unprotect_dpapi_windows(encoded)
+    try:
+        payload = json.loads(plaintext)
+    except json.JSONDecodeError:
+        raise ValueError('Encrypted cloud detector credential file is invalid.') from None
+    finally:
+        del plaintext
+
+    if not isinstance(payload, dict) or payload.get('projectId') != CloudFirestore.PROJECT:
+        raise ValueError('Encrypted cloud detector credential does not match project nexcare-33d19.')
+    accounts = payload.get('accounts')
+    if not isinstance(accounts, list):
+        raise ValueError('Encrypted cloud detector credential file has an invalid account list.')
+
+    entry = next((item for item in accounts if isinstance(item, dict) and item.get('ward') == ward_label), None)
+    if entry is None:
+        raise ValueError(f'No encrypted cloud detector credential found for {ward_label}.')
+
+    email = entry.get('email')
+    password = entry.get('password')
+    if not isinstance(email, str) or '@' not in email or not isinstance(password, str) or not password:
+        raise ValueError(f'Cloud detector credential for {ward_label} is incomplete or invalid.')
+
+    email = email.strip()
+    env_email = os.environ.get('NEXCARE_DETECTOR_EMAIL', '').strip()
+    if env_email and env_email.lower() != email.lower():
+        raise ValueError(f'NEXCARE_DETECTOR_EMAIL does not match the encrypted credential for {ward_label}.')
+    return email, password
+
+
+class CloudFirestore(LocalFirestore):
+    """Firebase Auth client whose writes are checked by the cloud Firestore rules."""
+
+    PROJECT = 'nexcare-33d19'
+
+    def __init__(self, source):
+        if (os.environ.get('FIRESTORE_EMULATOR_HOST') or os.environ.get('FIREBASE_AUTH_EMULATOR_HOST')
+                or os.environ.get('NEXCARE_TEST')):
+            raise ValueError('Unset Firebase emulator variables before using cloud mode.')
+        self.ward_label = WARDS[source]
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
+        self.url = f'https://firestore.googleapis.com/v1/projects/{self.PROJECT}/databases/(default)/documents'
+        self.ward = self.url + '/wardMonitoring/' + quote(self.ward_label, safe='')
+        self.ward_document = f'projects/{self.PROJECT}/databases/(default)/documents/wardMonitoring/{self.ward_label}'
+        self.last_lease = None
+        self.lease_expires_at = None
+        self.lease_id = uuid.uuid4().hex
+        self.api_key = load_cloud_web_key()
+        if not self.api_key:
+            raise ValueError('Missing cloud Web API key. Configure .env.cloud.local for nexcare-33d19.')
+        email, password = load_cloud_credentials(self.ward_label)
+        try:
+            account = self.auth_request('identitytoolkit.googleapis.com/v1/accounts:signInWithPassword', {
+                'email': email, 'password': password, 'returnSecureToken': True,
+            })
+        finally:
+            del password
+        self.token = account['idToken']
+        self.refresh = account['refreshToken']
+        self.refresh_at = time.monotonic() + int(account['expiresIn']) - 120
+
+    def next_lease_expiry(self):
+        now = utc_now()
+        expires_at = now + timedelta(seconds=15)
+        if self.lease_expires_at is not None and expires_at <= self.lease_expires_at:
+            expires_at = min(self.lease_expires_at + timedelta(milliseconds=50), now + timedelta(seconds=19))
+        return expires_at
+
+    def auth_request(self, endpoint, payload, *, form=False):
+        url = 'https://' + endpoint + '?key=' + quote(self.api_key, safe='')
+        body = (urlencode(payload) if form else json.dumps(payload)).encode()
+        content_type = 'application/x-www-form-urlencoded' if form else 'application/json'
+        try:
+            with self.opener.open(Request(url, body, {'Content-Type': content_type}, method='POST'), timeout=8) as response:
+                return json.load(response)
+        except (HTTPError, URLError, TimeoutError):
+            raise RuntimeError('Cloud detector authentication request failed.') from None
+
+    def request(self, url, method='GET', payload=None, admin=False):
+        if url not in (self.ward, self.url + ':commit') and not url.startswith(self.ward + '/alerts?documentId='):
+            raise ValueError('Unexpected cloud detector endpoint.')
+        if time.monotonic() >= self.refresh_at:
+            account = self.auth_request('securetoken.googleapis.com/v1/token', {
+                'grant_type': 'refresh_token', 'refresh_token': self.refresh,
+            }, form=True)
+            self.token, self.refresh = account['id_token'], account['refresh_token']
+            self.refresh_at = time.monotonic() + int(account['expires_in']) - 120
+        publishing = url.startswith(self.ward + '/alerts?documentId=')
+        renewed_expiry = None
+        if publishing:
+            if not self.last_lease:
+                raise RuntimeError('Acquire the ward lease before publishing an alert.')
+            event = url.split('documentId=', 1)[1]
+            renewed_expiry = self.next_lease_expiry()
+            heartbeat = {'mode': payload['fields']['source'], 'expiresAt': stamp(renewed_expiry),
+                         'leaseId': {'stringValue': self.lease_id}}
+            payload = {'writes': [
+                {'update': {'name': self.ward_document, 'fields': heartbeat}, 'currentDocument': {'updateTime': self.last_lease}},
+                {'update': {'name': self.ward_document + '/alerts/' + event, 'fields': payload['fields']},
+                 'currentDocument': {'exists': False}},
+            ]}
+            url = self.url + ':commit'
+        headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + self.token}
+        body = json.dumps(payload).encode() if payload is not None else None
+        with self.opener.open(Request(url, body, headers, method=method), timeout=5) as response:
+            result = json.load(response)
+            if publishing:
+                self.last_lease = result['writeResults'][0]['updateTime']
+                self.lease_expires_at = renewed_expiry
+            return result
+
+    def heartbeat(self, mode):
+        now = utc_now()
+        if self.last_lease:
+            condition = {'updateTime': self.last_lease}
+        else:
+            try:
+                existing = self.request(self.ward, admin=True)
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                condition = {'exists': False}
+            else:
+                expires = existing.get('fields', {}).get('expiresAt', {}).get('timestampValue')
+                if expires and datetime.fromisoformat(expires.replace('Z', '+00:00')) > now:
+                    raise RuntimeError('Another detector already holds the ward lease.')
+                condition = {'updateTime': existing['updateTime']}
+        expires_at = self.next_lease_expiry()
+        fields = {'mode': {'stringValue': mode}, 'expiresAt': stamp(expires_at)}
+        self.last_lease = self.write_lease(fields, condition)
+        self.lease_expires_at = expires_at
+
+    def write_lease(self, fields, condition):
+        return super().write_lease({**fields, 'leaseId': {'stringValue': self.lease_id}}, condition)
 
 
 def render_preview_frame(cv2_mod, frame, statuses, *, ward_label, status_text, alert_text, draw_pose=None):
@@ -335,6 +541,7 @@ def process_stream(bridge, source, infer, mode, event_prefix, preview=None, tran
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', choices=WARDS, required=True)
+    parser.add_argument('--cloud', action='store_true', help='Opt in to the scoped Firebase cloud writer')
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument('--video', type=Path)
     inputs.add_argument('--camera-index', type=int, help='Explicitly open this local camera for the staged demo')
@@ -350,8 +557,10 @@ def main():
         parser.error('--camera-index must be zero or greater')
     if args.preview and args.camera_index is None:
         parser.error('--preview is supported only with --camera-index')
+    if args.cloud and args.synthetic:
+        parser.error('Cloud mode accepts recorded or explicitly selected webcam detections only')
     try:
-        bridge = LocalFirestore(args.source)
+        bridge = (CloudFirestore if args.cloud else LocalFirestore)(args.source)
         if args.synthetic:
             bridge.publish('synthetic-' + args.synthetic.hex, 'synthetic', utc_now())
         else:

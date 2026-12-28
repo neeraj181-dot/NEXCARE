@@ -206,4 +206,160 @@ assert np.array_equal(shown_raw, normal_ref)
 assert shown_bbox[2] < 160  # Un-mirrored text and aligned box are both back on the left side
 assert shown_rendered[int(shown_bbox[1]):int(shown_bbox[3]) + 1, int(shown_bbox[0]):int(shown_bbox[2]) + 1, 1].max() > 150
 
-print('PASS mock live capture, track deduplication, ward cooldown, heartbeat, preview orientation/overlay/close, and shutdown')
+# Exercise CloudFirestore safety guards, same-millisecond lease renewal, 409 deduplication, and clean stop.
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+import json
+import os
+from urllib.error import HTTPError
+
+CloudFirestore = mod['CloudFirestore']
+fixed_now = datetime(2026, 12, 27, 18, 30, 0, tzinfo=timezone.utc)
+mod['utc_now'].__globals__['utc_now'] = lambda: fixed_now
+
+os.environ['FIRESTORE_EMULATOR_HOST'] = '127.0.0.1:8080'
+try:
+    CloudFirestore('demo-a')
+    raise AssertionError('Expected CloudFirestore to reject FIRESTORE_EMULATOR_HOST')
+except ValueError as err:
+    assert 'emulator' in str(err).lower()
+finally:
+    os.environ.pop('FIRESTORE_EMULATOR_HOST', None)
+
+cloud = CloudFirestore.__new__(CloudFirestore)
+cloud.ward_label = 'Ward A'
+cloud.url = 'https://firestore.googleapis.com/v1/projects/nexcare-33d19/databases/(default)/documents'
+cloud.ward = cloud.url + '/wardMonitoring/Ward%20A'
+cloud.ward_document = 'projects/nexcare-33d19/databases/(default)/documents/wardMonitoring/Ward A'
+cloud.last_lease = None
+cloud.lease_expires_at = None
+cloud.lease_id = 'a' * 32
+cloud.api_key = 'public-web-key'
+cloud.token = 'id-token'
+cloud.refresh = 'refresh-token'
+cloud.refresh_at = float('inf')
+
+cloud_calls = []
+duplicate_next = {'flag': False}
+
+
+class FakeResp:
+    def __init__(self, data):
+        self.data = data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return json.dumps(self.data).encode()
+
+
+class FakeOpener:
+    def open(self, req, timeout=5):
+        cloud_calls.append((req.get_method(), req.full_url, json.loads(req.data.decode()) if req.data else None))
+        if req.get_method() == 'GET':
+            raise HTTPError(req.full_url, 404, 'Not Found', {}, BytesIO(b'{}'))
+        if duplicate_next['flag']:
+            raise HTTPError(req.full_url, 409, 'Conflict', {}, BytesIO(b'{"error":{"code":409,"status":"ALREADY_EXISTS"}}'))
+        return FakeResp({'writeResults': [{'updateTime': f'2026-12-27T18:30:0{len(cloud_calls)}.000Z'}]})
+
+
+cloud.opener = FakeOpener()
+cloud.heartbeat('recorded')
+assert len(cloud_calls) == 2  # GET ward (404) + commit lease create
+lease_create_fields = cloud_calls[1][2]['writes'][0]['update']['fields']
+assert lease_create_fields['mode'] == {'stringValue': 'recorded'}
+assert lease_create_fields['leaseId'] == {'stringValue': 'a' * 32}
+
+# Publish in the exact same fixed_now millisecond: renewed expiresAt must be strictly greater than lease_create_fields.
+res1 = cloud.publish('clip-' + 'b' * 32 + '-1', 'recorded', fixed_now)
+assert res1 == 'published'
+commit_writes = cloud_calls[2][2]['writes']
+assert len(commit_writes) == 2
+assert commit_writes[0]['currentDocument'] == {'updateTime': '2026-12-27T18:30:02.000Z'}
+assert commit_writes[1]['currentDocument'] == {'exists': False}
+assert set(commit_writes[1]['update']['fields'].keys()) == {
+    'kind', 'source', 'detectedAt', 'acknowledgedAt', 'acknowledgedBy',
+}
+assert commit_writes[0]['update']['fields']['expiresAt']['timestampValue'] > lease_create_fields['expiresAt']['timestampValue']
+
+# Duplicate event ID returns already-recorded on 409 without mutating last_lease.
+duplicate_next['flag'] = True
+prev_lease = cloud.last_lease
+res_dup = cloud.publish('clip-' + 'b' * 32 + '-1', 'recorded', fixed_now)
+assert res_dup == 'already-recorded'
+assert cloud.last_lease == prev_lease
+duplicate_next['flag'] = False
+
+cloud.stop()
+stop_fields = cloud_calls[-1][2]['writes'][0]['update']['fields']
+assert stop_fields['mode'] == {'stringValue': 'disconnected'}
+assert stop_fields['expiresAt']['timestampValue'] < '2026-12-27T18:30:00.000Z'
+
+# Exercise Windows DPAPI credential loading, validation, and safe failures (without printing secrets).
+import tempfile
+
+load_cloud_credentials = mod['load_cloud_credentials']
+with tempfile.TemporaryDirectory() as tmpdir:
+    missing_path = Path(tmpdir) / 'missing.local'
+    try:
+        load_cloud_credentials('Ward A', missing_path)
+        raise AssertionError('Expected missing credential file error')
+    except ValueError as err:
+        assert 'not found' in str(err).lower()
+
+    corrupt_path = Path(tmpdir) / 'corrupt.local'
+    corrupt_path.write_text('not-valid-base64!!!', encoding='utf-8')
+    try:
+        load_cloud_credentials('Ward A', corrupt_path)
+        raise AssertionError('Expected invalid base64 credential error')
+    except ValueError as err:
+        assert 'invalid' in str(err).lower()
+
+    # Round-trip a synthetic non-secret fixture through DPAPI if running on Windows.
+    if sys.platform.startswith('win'):
+        import base64
+        import ctypes
+        import ctypes.wintypes
+
+        class Blob(ctypes.Structure):
+            _fields_ = [('cbData', ctypes.wintypes.DWORD), ('pbData', ctypes.POINTER(ctypes.c_byte))]
+
+        fixture = json.dumps({
+            'projectId': 'nexcare-33d19',
+            'accounts': [{'ward': 'Ward A', 'email': 'detector-ward-a@example.com', 'password': 'fixture-only-value'}],
+        }).encode('utf-8')
+        buf = (ctypes.c_byte * len(fixture)).from_buffer_copy(fixture)
+        in_b = Blob(len(fixture), buf)
+        out_b = Blob()
+        assert ctypes.windll.crypt32.CryptProtectData(ctypes.byref(in_b), None, None, None, None, 0x1, ctypes.byref(out_b))
+        try:
+            enc_b64 = base64.b64encode(ctypes.string_at(out_b.pbData, out_b.cbData)).decode('ascii')
+        finally:
+            ctypes.windll.kernel32.LocalFree(out_b.pbData)
+
+        valid_path = Path(tmpdir) / 'valid.local'
+        valid_path.write_text(enc_b64, encoding='utf-8')
+        loaded_email, loaded_pw = load_cloud_credentials('Ward A', valid_path)
+        assert loaded_email == 'detector-ward-a@example.com'
+        assert loaded_pw == 'fixture-only-value'
+
+        try:
+            load_cloud_credentials('Ward B', valid_path)
+            raise AssertionError('Expected missing ward credential error')
+        except ValueError as err:
+            assert 'Ward B' in str(err)
+
+        os.environ['NEXCARE_DETECTOR_EMAIL'] = 'wrong@example.com'
+        try:
+            load_cloud_credentials('Ward A', valid_path)
+            raise AssertionError('Expected email mismatch error')
+        except ValueError as err:
+            assert 'does not match' in str(err)
+        finally:
+            os.environ.pop('NEXCARE_DETECTOR_EMAIL', None)
+
+print('PASS mock live capture, track deduplication, ward cooldown, heartbeat, preview orientation/overlay/close, cloud writer, DPAPI credentials, and shutdown')

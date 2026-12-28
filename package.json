@@ -16,7 +16,9 @@
     "staff:provision": "node backend/scripts/provision-staff.mjs",
     "staff:cloud-plan": "node backend/scripts/provision-staff.mjs --target=cloud-plan",
     "ai:recorded": "node ai/run-fall-detector.mjs recorded",
-    "ai:webcam": "node ai/run-fall-detector.mjs webcam"
+    "ai:webcam": "node ai/run-fall-detector.mjs webcam",
+    "ai:cloud:recorded": "node ai/run-fall-detector.mjs recorded --cloud",
+    "ai:cloud:webcam": "node ai/run-fall-detector.mjs webcam --cloud"
   },
   "dependencies": {
     "firebase": "12.6.0",

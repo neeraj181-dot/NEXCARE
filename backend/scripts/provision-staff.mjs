@@ -1,8 +1,8 @@
-import { randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LEGACY_TO_CURRENT_EMAIL, ROSTER_COLLECTION_BY_ROLE, STAFF_ACCOUNTS, STAFF_LEGACY_ONLY_EMAILS } from './staff-directory.mjs';
+import { generateStrongPassword } from './staff-password.mjs';
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, '../..');
@@ -23,37 +23,6 @@ const authRoot = `http://127.0.0.1:${authPort}/identitytoolkit.googleapis.com/v1
 const dbPath = `projects/${project}/databases/(default)`;
 const docsRoot = `http://127.0.0.1:${firestorePort}/v1/${dbPath}/documents`;
 const ownerHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer owner' };
-
-const UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const LOWER = 'abcdefghijkmnopqrstuvwxyz';
-const DIGITS = '23456789';
-const SYMBOLS = '!@#$%^&*_+-';
-const ALL_CHARS = UPPER + LOWER + DIGITS + SYMBOLS;
-
-function pick(charset) {
-  return charset[randomInt(charset.length)];
-}
-
-function generateStrongPassword(used) {
-  for (;;) {
-    const chars = [
-      pick(UPPER), pick(UPPER), pick(UPPER),
-      pick(LOWER), pick(LOWER), pick(LOWER),
-      pick(DIGITS), pick(DIGITS), pick(DIGITS),
-      pick(SYMBOLS), pick(SYMBOLS), pick(SYMBOLS),
-    ];
-    while (chars.length < 20) chars.push(pick(ALL_CHARS));
-    for (let i = chars.length - 1; i > 0; i--) {
-      const j = randomInt(i + 1);
-      [chars[i], chars[j]] = [chars[j], chars[i]];
-    }
-    const candidate = chars.join('');
-    if (!used.has(candidate)) {
-      used.add(candidate);
-      return candidate;
-    }
-  }
-}
 
 function fsValue(v) {
   if (typeof v === 'boolean') return { booleanValue: v };
@@ -147,7 +116,7 @@ function writeCredentialsHandoff(filePath, targetLabel, records) {
 function printCloudPlan() {
   console.log('=== Proposed Cloud Staff Provisioning Plan (DRY RUN - nexcare-33d19 untouched) ===');
   console.log('Authentication: Firebase Auth (Email/Password via Admin SDK, emailVerified: true, NO verification emails sent)');
-  console.log('Cloud login method: Email + unique strong initial password (passwords generated locally into .env.cloud-staff-credentials.local only)');
+  console.log('Cloud login method: Email + unique strong initial password (Windows-encrypted handoff in ignored .env.cloud-staff-credentials.local)');
   console.log('Patient separation: patient* accounts and patientRoster untouched; reception registration + patient email-link activation stay independent.');
   console.log('Planned staff accounts (9 total, strictly 1 receptionist):');
   for (const s of STAFF_ACCOUNTS) {
@@ -334,8 +303,21 @@ async function provisionEmulator() {
 
 if (target === 'cloud-plan') {
   printCloudPlan();
+} else if (target === 'cloud') {
+  if (argValue('confirm-project') !== 'nexcare-33d19' || process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIRESTORE_EMULATOR_HOST) {
+    throw new Error('Cloud staff provisioning requires --confirm-project=nexcare-33d19 and a cloud-only shell.');
+  }
+  try {
+    const {provisionCloudStaff} = await import('./cloud-activation/provision-staff.mjs');
+    await provisionCloudStaff(repoRoot);
+  } catch (error) {
+    console.error('Cloud provisioning stopped. Preserve the encrypted handoff and review the project before retrying.');
+    if (error.name === 'CloudProvisioningError') console.error(error.message);
+    else if (typeof error.code === 'string' && /^[a-z0-9_/-]{1,80}$/i.test(error.code)) console.error('Error code:', error.code);
+    process.exitCode = 1;
+  }
 } else if (target === 'emulator') {
   await provisionEmulator();
 } else {
-  throw new Error(`Unsupported --target="${target}". Use --target=emulator or --target=cloud-plan (cloud writes require separate explicit approval).`);
+  throw new Error(`Unsupported --target="${target}". Use --target=emulator, --target=cloud-plan or the approved --target=cloud workflow.`);
 }
