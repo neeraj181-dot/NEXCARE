@@ -327,7 +327,7 @@ class CloudFirestore(LocalFirestore):
         return super().write_lease({**fields, 'leaseId': {'stringValue': self.lease_id}}, condition)
 
 
-def render_preview_frame(cv2_mod, frame, statuses, *, ward_label, status_text, alert_text, draw_pose=None):
+def render_preview_frame(cv2_mod, frame, statuses, *, ward_label, status_text, alert_text, draw_pose=None, metrics_text=None):
     """Draw non-identifying ward monitoring overlays onto a copy of the live frame."""
     canvas = frame.copy()
     for person in statuses:
@@ -346,21 +346,37 @@ def render_preview_frame(cv2_mod, frame, statuses, *, ward_label, status_text, a
             draw_pose(canvas, det, skeleton_color=color)
         x1, y1, x2, y2 = (int(round(v)) for v in det.bbox)
         cv2_mod.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
+        posture_label = getattr(getattr(person, 'effective_posture', None), 'value', '')
+        if posture_label:
+            metrics = getattr(getattr(person, 'posture_result', None), 'metrics', None)
+            visible = getattr(metrics, 'visible_keypoint_count', None)
+            label = posture_label + (f' | {visible}/17 keypoints' if visible is not None else '')
+            y = min(max(114 if metrics_text else 95, y1 + 18), max(14, frame.shape[0] - 8))
+            cv2_mod.putText(canvas, label, (max(5, x1), y), cv2_mod.FONT_HERSHEY_SIMPLEX, 0.53, color, 2, cv2_mod.LINE_AA)
 
     height, width = canvas.shape[:2]
-    banner_h = 84
+    banner_h = 104 if metrics_text else 84
     overlay = canvas.copy()
     cv2_mod.rectangle(overlay, (0, 0), (width, min(banner_h, height)), (20, 26, 36), -1)
     cv2_mod.addWeighted(overlay, 0.72, canvas, 0.28, 0, canvas)
 
     is_alert = status_text == 'Possible fall detected'
-    status_color = (90, 110, 255) if is_alert else (120, 230, 150)
+    is_degraded = status_text.startswith('Degraded')
+    status_color = (90, 110, 255) if is_alert else ((0, 185, 255) if is_degraded else (120, 230, 150))
     cv2_mod.putText(canvas, f'{ward_label}  |  {status_text}', (14, 26),
                     cv2_mod.FONT_HERSHEY_SIMPLEX, 0.65, status_color, 2, cv2_mod.LINE_AA)
-    cv2_mod.putText(canvas, alert_text, (14, 52),
-                    cv2_mod.FONT_HERSHEY_SIMPLEX, 0.5, (235, 240, 248), 1, cv2_mod.LINE_AA)
-    cv2_mod.putText(canvas, 'Fictional local demo - Human verification required  |  Q/Esc stop  |  M flip',
-                    (14, 74), cv2_mod.FONT_HERSHEY_SIMPLEX, 0.44, (185, 195, 210), 1, cv2_mod.LINE_AA)
+    if metrics_text:
+        cv2_mod.putText(canvas, metrics_text, (14, 50),
+                        cv2_mod.FONT_HERSHEY_SIMPLEX, 0.48, (185, 220, 245), 1, cv2_mod.LINE_AA)
+        cv2_mod.putText(canvas, alert_text, (14, 72),
+                        cv2_mod.FONT_HERSHEY_SIMPLEX, 0.5, (235, 240, 248), 1, cv2_mod.LINE_AA)
+        cv2_mod.putText(canvas, 'Fictional local demo - Human verification required  |  Q/Esc stop  |  M flip',
+                        (14, 94), cv2_mod.FONT_HERSHEY_SIMPLEX, 0.44, (185, 195, 210), 1, cv2_mod.LINE_AA)
+    else:
+        cv2_mod.putText(canvas, alert_text, (14, 52),
+                        cv2_mod.FONT_HERSHEY_SIMPLEX, 0.5, (235, 240, 248), 1, cv2_mod.LINE_AA)
+        cv2_mod.putText(canvas, 'Fictional local demo - Human verification required  |  Q/Esc stop  |  M flip',
+                        (14, 74), cv2_mod.FONT_HERSHEY_SIMPLEX, 0.44, (185, 195, 210), 1, cv2_mod.LINE_AA)
     return canvas
 
 
@@ -376,18 +392,9 @@ class OpenCVPreview:
         self.window_name = f'NexCare Live Fall Monitor - {ward_label} (Fictional Local Demo)'
         self._opened = False
 
-    def show(self, frame, statuses, *, status_text, alert_text):
-        canvas = render_preview_frame(
-            self.cv2, frame, statuses,
-            ward_label=self.ward_label,
-            status_text=status_text,
-            alert_text=alert_text,
-            draw_pose=self.draw_pose,
-        )
+    def poll(self):
         if not self._opened:
-            self.cv2.namedWindow(self.window_name, self.cv2.WINDOW_NORMAL)
-            self._opened = True
-        self.cv2.imshow(self.window_name, canvas)
+            return True
         key = self.cv2.waitKey(1) & 0xFF
         if key in (ord('q'), ord('Q'), 27):
             return False
@@ -396,6 +403,21 @@ class OpenCVPreview:
         if self.cv2.getWindowProperty(self.window_name, self.cv2.WND_PROP_VISIBLE) < 1:
             return False
         return True
+
+    def show(self, frame, statuses, *, status_text, alert_text, metrics_text=None):
+        canvas = render_preview_frame(
+            self.cv2, frame, statuses,
+            ward_label=self.ward_label,
+            status_text=status_text,
+            alert_text=alert_text,
+            draw_pose=self.draw_pose,
+            metrics_text=metrics_text,
+        )
+        if not self._opened:
+            self.cv2.namedWindow(self.window_name, self.cv2.WINDOW_NORMAL)
+            self._opened = True
+        self.cv2.imshow(self.window_name, canvas)
+        return self.poll()
 
     def close(self):
         if self._opened:
@@ -413,7 +435,19 @@ def run_detector(bridge, detector_dir, *, clip=None, camera_index=None, show_pre
     if not weights.is_file() or not (detector_dir / 'fall_pose_model.pt').is_file():
         raise ValueError('Point --detector-dir to the existing detector with both model files.')
 
+    t_start = time.perf_counter()
     sys.path.insert(0, str(detector_dir))
+    # Bound native thread pools before importing OpenCV/PyTorch so CPU fallback
+    # never saturates all laptop cores.
+    os.environ.setdefault('OMP_NUM_THREADS', '2')
+    os.environ.setdefault('MKL_NUM_THREADS', '2')
+    os.environ.setdefault('OPENBLAS_NUM_THREADS', '2')
+    os.environ.setdefault('NUMEXPR_NUM_THREADS', '2')
+    if camera_index is not None and os.name == 'nt':
+        try:
+            ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+        except Exception:
+            pass
     os.environ['YOLO_AUTOINSTALL'] = 'false'
     os.environ.setdefault('YOLO_CONFIG_DIR', str(Path(tempfile.gettempdir()) / 'nexcare-yolo'))
     import cv2
@@ -423,24 +457,38 @@ def run_detector(bridge, detector_dir, *, clip=None, camera_index=None, show_pre
     from patient_tracker import PatientBedTracker
     from pose_detector import PoseDetector
     from posture_classifier import PostureClassifier
+    from live_fast_path import AdaptiveLivePose, AsyncLiveMonitor
     import torch
 
     torch.set_num_threads(2)
+    cv2.setNumThreads(1)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        pass
     config = MonitorConfig()
     pose = PoseDetector(model_path=str(weights), conf_threshold=config.person_conf_threshold,
-                        keypoint_conf_threshold=config.keypoint_conf_threshold, device='cpu',
+                        keypoint_conf_threshold=config.keypoint_conf_threshold, device=config.device,
                         min_valid_keypoints=config.min_valid_keypoints, min_core_keypoints=config.min_core_keypoints,
                         min_mean_keypoint_conf=config.min_mean_keypoint_conf, min_box_size_px=config.min_person_box_size_px,
-                        imgsz=config.inference_imgsz)
+                        imgsz=config.inference_imgsz, use_bytetrack=(camera_index is None))
     posture = PostureClassifier(config=config)
     tracker = PatientBedTracker(config=config)
     detector = FallDetector(config=config)
     if not detector._ml_model.available:
         raise RuntimeError('The existing fall classifier could not be loaded.')
+    pose.warmup()
+    startup_ms = (time.perf_counter() - t_start) * 1000.0
+    print(f'Detector ready on {pose.device_label} (imgsz={config.inference_imgsz}, startup {startup_ms:.0f} ms).', flush=True)
+
+    recovery = AdaptiveLivePose(pose, posture, config) if camera_index is not None else None
 
     def statuses(frame, elapsed):
-        detections = pose.detect(frame, use_tracking=True)
-        postures = [posture.classify(person, frame_shape=frame.shape) for person in detections]
+        if recovery is not None:
+            detections, postures = recovery.detect(frame, elapsed)
+        else:
+            detections = pose.detect(frame, use_tracking=True)
+            postures = [posture.classify(person, frame_shape=frame.shape) for person in detections]
         return detector.update(detections, postures, timestamp=elapsed,
                                track_ids=tracker.assign_track_ids(detections, elapsed), frame_shape=frame.shape)
 
@@ -452,30 +500,46 @@ def run_detector(bridge, detector_dir, *, clip=None, camera_index=None, show_pre
         # Built-in Windows DirectShow webcams commonly deliver horizontally mirrored frames;
         # un-mirror before inference so text is readable and pose overlays stay aligned.
         flip_state = {'enabled': True if flip_horizontal is None else bool(flip_horizontal)}
+        monitor_holder = {'monitor': None}
 
         def toggle_flip():
-            nonlocal detector
             flip_state['enabled'] = not flip_state['enabled']
+            if monitor_holder['monitor'] is not None:
+                monitor_holder['monitor'].bump_transform_epoch()
+
+        def reset_inference_state():
+            nonlocal detector
             detector = FallDetector(config=config)
             tracker.reset()
             pose.reset_tracker()
+            if recovery is not None:
+                recovery.reset()
 
         preview = OpenCVPreview(
             getattr(bridge, 'ward_label', 'Ward'),
             draw_pose=pose.draw_pose,
             on_toggle_flip=toggle_flip,
         ) if show_preview else None
-        process_stream(
-            bridge, WebcamCamera(camera_index=camera_index), statuses, 'live',
-            'live-' + uuid.uuid4().hex, preview=preview,
+        monitor = AsyncLiveMonitor(
+            bridge,
+            WebcamCamera(camera_index=camera_index, width=960, height=540, fps=30),
+            statuses,
+            'live-' + uuid.uuid4().hex,
+            preview=preview,
             transform_frame=(lambda frame: cv2.flip(frame, 1) if flip_state['enabled'] else frame),
+            on_reset=reset_inference_state,
+            device_label=pose.device_label,
         )
+        monitor_holder['monitor'] = monitor
+        monitor.run()
     else:
         raise ValueError('Choose a local recording or an explicit camera index.')
 
 
 def process_stream(bridge, source, infer, mode, event_prefix, preview=None, transform_frame=None):
     last_heartbeat = float('-inf')
+    previous_processed = None
+    displayed_fps = 0.0
     last_alert = float('-inf')
     active = {}
     frames = episodes = alerts = 0
@@ -493,8 +557,14 @@ def process_stream(bridge, source, infer, mode, event_prefix, preview=None, tran
                 frames += 1
                 if transform_frame is not None:
                     frame = transform_frame(frame)
-                elapsed = source.current_timestamp() if mode == 'recorded' else time.monotonic()
+                elapsed = source.current_timestamp() if mode == 'recorded' else (getattr(source, 'capture_timestamp', None) or time.monotonic())
                 statuses = infer(frame, elapsed)
+                if mode == 'live' and hasattr(source, 'capture_timestamp'):
+                    done = time.monotonic()
+                    if previous_processed is not None:
+                        instantaneous = 1.0 / max(0.001, done - previous_processed)
+                        displayed_fps = instantaneous if not displayed_fps else 0.7 * displayed_fps + 0.3 * instantaneous
+                    previous_processed = done
                 if time.monotonic() - last_heartbeat >= 3:
                     bridge.heartbeat(mode)
                     last_heartbeat = time.monotonic()
@@ -525,7 +595,16 @@ def process_stream(bridge, source, infer, mode, event_prefix, preview=None, tran
                                 alert_text = f'Cooldown active after confirmed {ward_label} alert'
                         active[track] = elapsed
                 if preview is not None:
-                    status_text = 'Possible fall detected' if any_fall else 'Monitoring'
+                    if any_fall:
+                        status_text = 'Possible fall detected'
+                    elif not statuses:
+                        status_text = 'No reliable pose - keep full body visible'
+                    elif all(getattr(getattr(st, 'effective_posture', None), 'value', '') == 'Unknown' for st in statuses):
+                        status_text = 'Uncertain posture - improve camera view'
+                    else:
+                        status_text = 'Monitoring'
+                    if mode == 'live' and hasattr(source, 'capture_timestamp') and displayed_fps and not any_fall:
+                        status_text += f' | {displayed_fps:.1f} AI fps'
                     if not preview.show(frame, statuses, status_text=status_text, alert_text=alert_text):
                         print('Preview closed. Stopping detector.', flush=True)
                         break

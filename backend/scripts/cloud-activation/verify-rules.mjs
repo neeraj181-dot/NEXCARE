@@ -225,6 +225,45 @@ async function verify() {
     ['update', 'inventory/batch1', {quantity:36, lastOrder:'rx1'}]];
   await deny('inventory debit without dispensing', () => update(pharmacy, 'inventory/batch1', {quantity:36, lastOrder:'rx1'}));
   await allow('atomic pharmacy dispensing', () => atomic(pharmacy, fill));
+  const handPath=clinical+'/handwrittenPrescriptions/receipt-check';
+  const hand={patient:p, stayId:stay, authorUid:'doctorA',authorName:'doctorA',recordedAt:serverTimestamp(),status:'Signed',image:'data:image/png;base64,AAAA'};
+  const shared={id:'receipt-check',patient:p,patientName:'Fictional Pilot',stayId:stay,authorUid:'doctorA',authorName:'doctorA',signedAt:serverTimestamp(),sharedAt:serverTimestamp(),status:'Needs review',image:hand.image};
+  await allow('atomic handwritten send',()=>atomic(doctorA,[['set',handPath,hand],['set','pharmacyHandwritten/receipt-check',shared]]));
+  await allow('author checks confirmed Pharmacy delivery',()=>get(doctorA,'pharmacyHandwritten/receipt-check'));
+  await deny('other doctor cannot check delivery',()=>get(doctorB,'pharmacyHandwritten/receipt-check'));
+  await deny('nurse cannot read shared sheet',()=>get(nurseA,'pharmacyHandwritten/receipt-check'));
+  await deny('patient cannot read shared queue',()=>get(patient,'pharmacyHandwritten/receipt-check'));
+  await deny('anonymous cannot read shared queue',()=>get(anon,'pharmacyHandwritten/receipt-check'));
+  await deny('doctor cannot list pharmacy queue',()=>getDocsFromServer(collection(doctorA,'pharmacyHandwritten')));
+  await deny('doctor cannot send duplicate',()=>set(doctorA,'pharmacyHandwritten/receipt-check',shared));
+  await allow('pharmacist gets shared sheet',()=>get(pharmacy,'pharmacyHandwritten/receipt-check'));
+  await allow('pharmacist marks review',()=>update(pharmacy,'pharmacyHandwritten/receipt-check',{status:'Reviewed',reviewedAt:serverTimestamp(),reviewedBy:'pharmacy'}));
+  await allow('doctor confirms after review',()=>get(doctorA,'pharmacyHandwritten/receipt-check'));
+
+  const expiry = (Math.floor(Date.now()/86400000)+30)*86400000;
+  const data = {batch:'QA-RECEIPT',name:'Fictional test medicine',quantity:20,expiresAt:expiry,supplier:'Demo supplier',reference:'QA',receivedBy:'pharmacy',receivedAt:serverTimestamp()};
+  const newStock={batch:data.batch,name:data.name,quantity:20,expiresAt:expiry,lastReceipt:'receipt1'};
+  const receipt1=[['set','inventory/QA-RECEIPT',newStock],['set','inventoryReceipts/receipt1',data]];
+  await deny('unauthenticated receipt',()=>atomic(anon,receipt1));
+  await deny('nonpharmacist receipt',()=>atomic(nurseA,receipt1));
+  await deny('standalone stock create',()=>set(pharmacy,'inventory/QA-RECEIPT',newStock));
+  await deny('standalone receipt create',()=>set(pharmacy,'inventoryReceipts/receipt1',data));
+  await deny('forged receiver',()=>atomic(pharmacy,[receipt1[0],['set','inventoryReceipts/receipt1',{...data,receivedBy:'doctorA'}]]));
+  await deny('incorrect quantity',()=>atomic(pharmacy,[['set','inventory/QA-RECEIPT',{...newStock,quantity:21}],receipt1[1]]));
+  await allow('new batch with receipt',()=>atomic(pharmacy,receipt1));
+  await deny('direct increment',()=>update(pharmacy,'inventory/QA-RECEIPT',{quantity:21}));
+  await deny('receipt replay',()=>atomic(pharmacy,receipt1));
+  await deny('receipt edit',()=>update(pharmacy,'inventoryReceipts/receipt1',{quantity:999}));
+  await deny('patient receipt read',()=>get(patient,'inventoryReceipts/receipt1'));
+  await deny('anonymous receipt list',()=>getDocsFromServer(collection(anon,'inventoryReceipts')));
+  await allow('pharmacist receipt read',()=>get(pharmacy,'inventoryReceipts/receipt1'));
+  const nextReceipt=[['update','inventory/QA-RECEIPT',{quantity:25,lastReceipt:'receipt2'}],['set','inventoryReceipts/receipt2',{...data,quantity:5}]];
+  await allow('restock existing batch',()=>atomic(pharmacy,nextReceipt));
+  await deny('repeat restock',()=>atomic(pharmacy,nextReceipt));
+  await deny('invalid negative receipt',()=>atomic(pharmacy,[['update','inventory/QA-RECEIPT',{quantity:24,lastReceipt:'receipt3'}],['set','inventoryReceipts/receipt3',{...data,quantity:-1}]]));
+  await deny('wrong medicine receipt',()=>atomic(pharmacy,[['update','inventory/QA-RECEIPT',{quantity:30,lastReceipt:'receipt3'}],['set','inventoryReceipts/receipt3',{...data,quantity:5,name:'Different medicine'}]]));
+  assert.equal((await get(pharmacy,'inventory/QA-RECEIPT')).data().quantity,25);
+
   await deny('repeat dispensing', () => atomic(pharmacy, fill));
   await allow('nurse dispensed prescription', () => get(nurseA, prescription));
 

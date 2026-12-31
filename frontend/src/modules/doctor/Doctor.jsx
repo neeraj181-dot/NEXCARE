@@ -1,3 +1,4 @@
+import {clearDraft,draftKey,useDraftForm,useDraftState} from '../../formDrafts.js';
 import React, {useContext, useState} from 'react';
 import {Field, Notice, Panel, Table, Tag, SectionContext} from '../../components.jsx';
 import {History, PatientChart, RecordForm, VitalHistory} from '../ClinicalRecords.jsx';
@@ -19,7 +20,9 @@ import {HandwritingPad, DoctorHandwrittenSheets} from '../HandwrittenPrescriptio
 function Issue({rx,profile,patientName,initialQuantity,onIssued}) {
   const [busy,setBusy]=useState(false);
   const [error,report]=useState('');
-  const [quantity,setQuantity]=useState(()=>initialQuantity?String(initialQuantity):'');
+  const qtyKey=draftKey(profile.uid,'issue-quantity',rx.patient,rx.stayId,rx.id);
+  const [quantity,setQuantity]=useDraftState(qtyKey,()=>initialQuantity?String(initialQuantity):'');
+  const schedule=useDraftForm(draftKey(profile.uid,'issue-times',rx.patient,rx.stayId,rx.id),['scheduledTime']);
   const [confirmed,setConfirmed]=useState(false);
 
   if(rx.status!=='Draft') {
@@ -61,7 +64,7 @@ function Issue({rx,profile,patientName,initialQuantity,onIssued}) {
     report('');
     try {
       await issuePrescription(rx,qty,profile,times,patientName);
-      onIssued?.(rx,qty);
+      schedule.clear();clearDraft(qtyKey);onIssued?.(rx,qty);
     } catch (err) {
       report(err?.code==='permission-denied'
         ? 'Issuance denied. Verify you are the assigned treating doctor, the medicine matches the catalog, quantity is 1–100, and discharge has not been finalized.'
@@ -70,7 +73,7 @@ function Issue({rx,profile,patientName,initialQuantity,onIssued}) {
   }
 
   const statusText=busy?'Sending':prescriptionStatusLabel(rx);
-  return <form onSubmit={submit} className="rx-issue-form">
+  return <form {...schedule.props} onSubmit={submit} className="rx-issue-form">
     <div className="rx-status">
       <Tag tone={prescriptionStatusTone(statusText)}>{statusText}</Tag>
       {exact && <span>Catalog batch: {exact.batch}</span>}
@@ -100,7 +103,7 @@ function Issue({rx,profile,patientName,initialQuantity,onIssued}) {
 
 function StructuredOrders({profile,admission}) {
   const {rows,error}=useDoctorPrescriptions(admission);
-  const [draftQuantities,setDraftQuantities]=useState({});
+  const [draftQuantities,setDraftQuantities]=useDraftState(draftKey(profile.uid,'draft-quantities',admission.patient,admission.stayId),{});
   const [confirmation,setConfirmation]=useState('');
   const drafts=(rows||[]).filter(r=>r.status==='Draft');
 
@@ -188,7 +191,7 @@ export function Doctor({profile,assigned}) {
         empty="No patients are currently assigned to you." />
     </Panel>
     <Panel title="Clinical records" sub="Current admission only · Fictional records">
-      <PatientChart assigned={assigned}>{admission=><>
+      <PatientChart assigned={assigned} enhanced>{admission=><>
         <VitalHistory admission={admission} doctor={profile}/>
         <div className="doctor-note-editor"><h3>Doctor notes</h3>
         <RecordForm profile={profile} admission={admission} kind="notes" action="Save note" success="Note saved."
@@ -202,7 +205,7 @@ export function Doctor({profile,assigned}) {
       <p className="empty">No linked results available.</p>
     </Panel>}
     <Panel title="Prescriptions" sub="Fictional orders · Handwritten sheets remain separate from structured Pharmacy orders.">
-      <PatientChart assigned={assigned}>{admission=><>
+      <PatientChart assigned={assigned} enhanced>{admission=><>
         <HandwritingPad key={admission.stayId} profile={profile} admission={admission}/>
         <DoctorHandwrittenSheets admission={admission}/>
         <StructuredOrders key={'structured-'+admission.stayId} profile={profile} admission={admission}/>

@@ -1,5 +1,5 @@
 import {initializeApp} from 'firebase/app';
-import {getAuth,initializeAuth,inMemoryPersistence,connectAuthEmulator} from 'firebase/auth';
+import {getAuth,initializeAuth,browserSessionPersistence,connectAuthEmulator} from 'firebase/auth';
 import {getFirestore,connectFirestoreEmulator,doc,getDocFromServer} from 'firebase/firestore';
 if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
   throw new Error('NexCare local demo is restricted to localhost.');
@@ -16,7 +16,7 @@ if (cloudMode && (isolated || location.origin !== 'http://localhost:5175')) {
 }
 const app = cloudMode ? initializeApp(cloud.config,'nexcare-cloud-pilot')
   : initializeApp({projectId,apiKey:'demo-local-only',authDomain:projectId+'.firebaseapp.com'});
-export const auth = cloudMode ? initializeAuth(app,{persistence:inMemoryPersistence}) : getAuth(app);
+export const auth = cloudMode ? initializeAuth(app,{persistence:browserSessionPersistence}) : getAuth(app);
 if (!cloudMode) {
   connectAuthEmulator(auth,isolated?'http://127.0.0.1:19099':'http://127.0.0.1:9099',{disableWarnings:true});
 }

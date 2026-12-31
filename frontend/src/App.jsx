@@ -53,32 +53,37 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    return onAuthStateChanged(auth, account => {
+    let generation = 0;
+    const unsubscribe = onAuthStateChanged(auth, account => {
+      const check = ++generation;
       if (!active) return;
       if (!account) {
         setAuthState({ status: 'signed-out', user: null, roleId: null, identity: null });
         return;
       }
+      const isCurrent = () => active && check === generation && auth.currentUser?.uid === account.uid;
       setAuthState({ status: 'verifying', user: account, roleId: null, identity: null });
       resolveVerifiedAccount(account)
         .then(({ roleId, identity }) => {
-          if (!active) return;
+          if (!isCurrent()) return;
           setAuthError('');
           setAuthState({ status: 'signed-in', user: account, roleId, identity });
         })
         .catch(async err => {
-          await safeSignOut();
-          if (!active) return;
+          if (!isCurrent()) return;
           const unavailable = ['auth/network-request-failed', 'auth/timeout', 'unavailable', 'deadline-exceeded'].includes(err?.code);
           setAuthError(
             unavailable
               ? (cloudMode ? 'Cloud Firestore is unavailable. Check the connection.' : 'Firestore unavailable. Check the local emulators.')
               : err?.message || 'Portal access could not be verified.'
           );
-          setAuthState({ status: 'signed-out', user: null, roleId: null, identity: null });
+          await safeSignOut();
+          if (active && !auth.currentUser) setAuthState({ status: 'signed-out', user: null, roleId: null, identity: null });
         });
     });
+    return () => { active = false; generation++; unsubscribe(); };
   }, []);
+
 
   useEffect(() => {
     if (route.kind === 'portal' && route.redirected) {
@@ -107,7 +112,7 @@ export default function App() {
     const patientRole = roles.find(r => r.id === 'patient');
     return <PatientActivation role={patientRole} />;
   }
-  if (authState.status === 'checking') {
+  if (authState.status === 'checking' || (route.kind === 'portal' && authState.status === 'verifying')) {
     return <p role="status" style={{ padding: 24 }}>Checking NexCare session…</p>;
   }
   if (authState.status !== 'signed-in') {

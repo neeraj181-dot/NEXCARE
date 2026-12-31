@@ -71,3 +71,53 @@
   .nursing-vitals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nursing-records :is(select, input[type="number"], textarea) { font-size: 16px; }
 }
+
+/* Nursing records: accessible, searchable assigned-patient selector. */
+.frame .workspace .nc-patient-picker { display:grid; gap:8px; min-width:0; max-width: 690px; }
+.frame .workspace .nc-patient-picker-label { display:flex; justify-content:space-between; gap:10px; color:var(--ink); font-size:13px; font-weight:650; }
+.frame .workspace .nc-patient-picker-label small { color:var(--muted); font-weight:500; font-size:12px; }
+.frame .workspace button.nc-patient-trigger, .frame .workspace button.nc-patient-option {
+  width:100%; min-width:0; display:grid; align-items:center; text-align:left; gap:12px;
+  background:var(--paper); border:1px solid var(--line); color:var(--ink); box-shadow:none; border-radius:6px;
+  padding:12px; font-weight:500;
+}
+.frame .workspace button.nc-patient-trigger { grid-template-columns:36px minmax(0,1fr) 20px; min-height:64px; }
+.frame .workspace button.nc-patient-trigger:hover, .frame .workspace button.nc-patient-option:hover {
+  background:var(--subtle); border-color:var(--accent); color:var(--ink); filter:none;
+}
+.nc-patient-avatar { display:grid; place-items:center; width:34px; height:34px; border-radius:6px; color:var(--accent-ink); background:var(--accent-wash); }
+.nc-patient-trigger-copy,.nc-patient-option-copy,.nc-patient-location { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.nc-patient-trigger-copy strong,.nc-patient-option-copy strong { font-size:14px; font-weight:650; line-height:1.35; }
+.nc-patient-trigger-copy small,.nc-patient-option-copy small,.nc-patient-location small { color:var(--muted); font-size:12px; line-height:1.4; }
+.nc-picker-chevron { color:var(--muted); transition:transform .14s ease; }
+.nc-picker-chevron.open { transform:rotate(180deg); }
+.nc-patient-options { display:grid; gap:12px; border:1px solid var(--line); border-radius:8px; background:var(--paper); padding:12px; min-width:0; box-shadow:0 4px 14px #0000000b; }
+.nc-patient-search-field { display:flex; align-items:center; gap:8px; border:1px solid var(--control-edge); border-radius:6px; padding:0 10px; color:var(--muted); min-width:0; }
+.frame .workspace .nc-patient-search-field input { border:0; padding:10px 0; min-width:0; background:transparent; }
+.nc-patient-search-field:focus-within { border-color:var(--accent); }
+.nc-patient-option-list { display:grid; gap:6px; max-height:275px; overflow:auto; overscroll-behavior:contain; }
+.frame .workspace button.nc-patient-option { grid-template-columns:34px minmax(0,1fr) minmax(85px,auto) 18px; }
+.frame .workspace button.nc-patient-option[aria-pressed="true"] { background:var(--accent-wash); border-color:var(--accent); color:var(--accent-ink); }
+.nc-patient-location { text-align:right; }
+.nc-patient-location strong { font-size:12px; font-weight:600; }
+@media(max-width:480px) {
+  .frame .workspace button.nc-patient-trigger { padding:10px; gap:8px; grid-template-columns:30px minmax(0,1fr) 18px; }
+  .nc-patient-avatar { width:30px; height:30px; }
+  .nc-patient-options { padding:9px; }
+  .frame .workspace button.nc-patient-option { grid-template-columns:30px minmax(0,1fr) 18px; gap:7px; padding:10px; }
+  .nc-patient-option-copy { grid-column:2; }
+  .nc-patient-location { grid-column:2; grid-row:2; text-align:left; display:flex; flex-wrap:wrap; gap:6px; }
+  .nc-patient-option>svg { grid-column:3; grid-row:1; }
+}
+@media(prefers-reduced-motion:reduce) { .nc-picker-chevron { transition:none; } }
+
+
+/* Confirmed save closes the observation editor; responsive confirmation and retry action. */
+.nursing-observation-complete { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; min-width:0; padding:10px 0; }
+.nursing-observation-complete p { display:flex; align-items:center; gap:8px; color:var(--ready-ink); font-size:13px; font-weight:650; }
+.nursing-observation-complete button { display:inline-flex; align-items:center; gap:8px; }
+.frame .nursing-observation form button[aria-busy="true"] { display:inline-flex; align-items:center; justify-content:center; gap:9px; cursor:wait; }
+.nc-save-spinner { width:16px; height:16px; flex:none; display:inline-block; border:2px solid currentColor; border-inline-end-color:transparent; border-radius:50%; animation:nc-save-spin .65s linear infinite; }
+@keyframes nc-save-spin { to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .nc-save-spinner { animation:none; } }
+@media(max-width:480px) { .nursing-observation-complete button { width:100%; } }

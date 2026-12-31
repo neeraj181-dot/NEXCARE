@@ -1,4 +1,5 @@
-import React, {useContext} from 'react';
+import React, {useContext,useState} from 'react';
+import {CheckCircle2, Plus} from 'lucide-react';
 import { Field, Panel, Table, SectionContext } from '../../components.jsx';
 import { PatientChart, RecordForm, VitalHistory } from '../ClinicalRecords.jsx';
 import {OverviewCard, OverviewLink} from '../OverviewCard.jsx';
@@ -20,6 +21,28 @@ function parseVitals(fields) {
   const values = Object.fromEntries(readings.map(([name])=>[name,Number(fields[name])]));
   if (values.systolic < values.diastolic) return 'Check the systolic and diastolic values.';
   return {...values,notes:fields.notes.trim()};
+}
+
+function ObservationEditor({profile,admission}) {
+  const [open,setOpen]=useState(true);
+  if(!open) return <div className="nursing-observation-complete">
+    <p role="status"><CheckCircle2 size={19} aria-hidden="true"/> Vital signs saved.</p>
+    <button type="button" className="outline" onClick={()=>setOpen(true)}><Plus size={17} aria-hidden="true"/> Record another observation</button>
+  </div>;
+  return <section className="nursing-observation" aria-labelledby="nursing-observation-heading">
+    <header><h3 id="nursing-observation-heading">New observation</h3><p>{profile.name} · Time recorded on save</p></header>
+    <RecordForm profile={profile} admission={admission} kind="observations" parse={parseVitals}
+      action="Save vital signs" success="Vital signs saved." savingLabel="Saving vital signs…"
+      onSaved={()=>setOpen(false)}>
+      <div className="nursing-vitals-grid">
+        {readings.map(([name,label,unit,min,max,step=1])=><Field key={name}
+          label={<span>{label} <small>({unit})</small></span>}>
+          <input type="number" name={name} required min={min} max={max} step={step}/>
+        </Field>)}
+      </div>
+      <Field label="Notes (optional)"><textarea name="notes" rows="2" maxLength={500}/></Field>
+    </RecordForm>
+  </section>;
 }
 
 export function Nurse({profile, assigned}) {
@@ -54,28 +77,13 @@ export function Nurse({profile, assigned}) {
     <WardSafety profile={profile} safety={safety} />
     <Panel id="nursing-records" title="Patient chart">
       <div className="nursing-records">
-        <PatientChart assigned={assigned} label="Assigned patient">{admission=><>
+        <PatientChart assigned={assigned} label="Assigned patient" enhanced>{admission=><>
           <dl className="nursing-patient-context">
             <div><dt>Patient</dt><dd>{admission.patientName || admission.patient}</dd></div>
             <div><dt>Hospital ID</dt><dd>{admission.patient}</dd></div>
             <div><dt>Location</dt><dd>{admission.ward} · {admission.bed}</dd></div>
           </dl>
-          <section className="nursing-observation" aria-labelledby="nursing-observation-heading">
-            <header>
-              <h3 id="nursing-observation-heading">New observation</h3>
-              <p>{profile.name} · Time recorded on save</p>
-            </header>
-            <RecordForm profile={profile} admission={admission} kind="observations" parse={parseVitals}
-              action="Save vital signs" success="Vital signs saved.">
-              <div className="nursing-vitals-grid">
-                {readings.map(([name,label,unit,min,max,step=1])=><Field key={name}
-                  label={<span>{label} <small>({unit})</small></span>}>
-                  <input type="number" name={name} required min={min} max={max} step={step}/>
-                </Field>)}
-              </div>
-              <Field label="Notes (optional)"><textarea name="notes" rows="2" maxLength={500}/></Field>
-            </RecordForm>
-          </section>
+          <ObservationEditor key={admission.stayId} profile={profile} admission={admission}/>
           <section className="nursing-record-section" aria-label="Vital signs history">
             <VitalHistory admission={admission}/>
           </section>

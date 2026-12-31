@@ -1,3 +1,4 @@
+import {clearUserDrafts} from './formDrafts.js';
 import { signOut } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { auth, cloudBlocked, cloudMode, cloudProvisioned, cloudStage, db, staffRef } from './firebase-local.js';
@@ -72,7 +73,7 @@ export async function resolveVerifiedAccount(user) {
 export async function safeSignOut() {
   const uid = auth.currentUser?.uid;
   if (uid) {
-    clearPharmacySession(uid);
+    clearPharmacySession(uid); clearUserDrafts(uid);
     try { sessionStorage.removeItem('nexcare.reception.selected.' + uid); } catch {}
   }
   await signOut(auth).catch(() => {});

@@ -1,18 +1,20 @@
+import {clearDraft,draftKey,readDraft,useDraftState,writeDraft} from '../formDrafts.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {collection,doc,getDocFromServer,onSnapshot,query,serverTimestamp,where,writeBatch,setDoc} from 'firebase/firestore';
-import {Undo2,Trash2,PenLine} from 'lucide-react';
+import {Undo2,Trash2,PenLine,CheckCircle2} from 'lucide-react';
 import {auth,db} from '../firebase-local.js';
 import {Notice} from '../components.jsx';
-import {SheetHeader} from './PrescriptionSheet.jsx';
+import {SheetHeader,PrescriptionSignature} from './PrescriptionSheet.jsx';
 import {PatientDispensingStatus} from './DispensingChecklist.jsx';
 import './prescription-sheet.css';
 const source=(patient,stay)=>collection(db,'clinical',patient,'admissions',stay,'handwrittenPrescriptions');
 const validImage=image=>typeof image==='string'&&image.startsWith('data:image/png;base64,');
 function pharmacyReviewRecord(row){return {id:row.id,patient:row.patient,patientName:row.patientName,stayId:row.stayId,authorUid:row.authorUid,authorName:row.authorName,signedAt:row.recordedAt,sharedAt:serverTimestamp(),status:'Needs review',image:row.image,...(row.medicines?{medicines:row.medicines}:{})};}
 export function HandwritingPad({profile,admission}){
-  const ref=useRef(null), strokes=useRef([]), active=useRef(null);
-  const [count,setCount]=useState(0),[busy,setBusy]=useState(false),[message,report]=useState('');
-  const [open,setOpen]=useState(false);
+  const key=draftKey(profile.uid,'handwritten',admission.patient,admission.stayId);
+  const ref=useRef(null), strokes=useRef(readDraft(key,[])), active=useRef(null);
+  const [count,setCount]=useState(()=>strokes.current.length),[busy,setBusy]=useState(false),[message,report]=useState('');
+  const [open,setOpen]=useDraftState(draftKey(profile.uid,'handwritten-open',admission.patient,admission.stayId),()=>strokes.current.length>0);
   function paint(){
     const canvas=ref.current;if(!canvas)return;
     const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);
@@ -24,11 +26,12 @@ export function HandwritingPad({profile,admission}){
     }
   }
   useEffect(()=>{if(open)paint()},[open]);
+  useEffect(()=>{const flush=()=>{if(strokes.current.length)writeDraft(key,strokes.current);};window.addEventListener('pagehide',flush);return()=>window.removeEventListener('pagehide',flush);},[key]);
   function point(e){const b=ref.current.getBoundingClientRect(),canvas=ref.current;return {x:Math.max(0,Math.min(canvas.width,(e.clientX-b.left)*canvas.width/b.width)),y:Math.max(0,Math.min(canvas.height,(e.clientY-b.top)*canvas.height/b.height))};}
   function down(e){if(busy||active.current!==null||e.button!==0)return;e.preventDefault();active.current=e.pointerId;strokes.current.push([point(e)]);try{ref.current.setPointerCapture(e.pointerId)}catch{}paint();setCount(strokes.current.length);report('');}
   function move(e){if(active.current!==e.pointerId)return;e.preventDefault();strokes.current[strokes.current.length-1].push(point(e));paint();}
-  function up(e){if(active.current!==e.pointerId)return;active.current=null;try{ref.current.releasePointerCapture(e.pointerId)}catch{};}
-  function clear(){strokes.current=[];active.current=null;setCount(0);paint();report('');}
+  function up(e){if(active.current!==e.pointerId)return;active.current=null;writeDraft(key,strokes.current);try{ref.current.releasePointerCapture(e.pointerId)}catch{};}
+  function clear(){clearDraft(key);strokes.current=[];active.current=null;setCount(0);paint();report('');}
   async function save(){
     if(busy||count===0||active.current!==null)return;
     const image=ref.current.toDataURL('image/png');
@@ -51,17 +54,17 @@ export function HandwritingPad({profile,admission}){
   </section>;
   return <section className="rx-paper handwriting-editor">
     <SheetHeader patientName={admission.patientName} patientId={admission.patient} doctor={profile.name} date={new Date().toLocaleDateString()} title="Handwritten prescription"/>
-    <div className="rx-body"><h4 className="rx-mark">℞ <span>Write on the sheet</span></h4>
+    <div className="rx-body">
       <div className="handwriting-controls"><p><PenLine size={17}/> Use your mouse, touchscreen or pen.</p><div>
-        <button type="button" className="outline" disabled={busy||!count} onClick={()=>{strokes.current.pop();setCount(strokes.current.length);paint();}}><Undo2 size={17}/> Undo</button>
+        <button type="button" className="outline" disabled={busy||!count} onClick={()=>{strokes.current.pop();writeDraft(key,strokes.current);setCount(strokes.current.length);paint();}}><Undo2 size={17}/> Undo</button>
         <button type="button" className="outline" disabled={busy||!count} onClick={clear}><Trash2 size={17}/> Clear</button>
         <button type="button" className="outline" disabled={busy||count>0} onClick={()=>setOpen(false)}>Close blank sheet</button>
       </div></div>
-      <canvas ref={ref} width={1000} height={660} className="handwriting-canvas" aria-label="Handwriting area for prescription"
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
+      <div className="rx-writing-stationery"><div className="rx-writing-heading"><span className="rx-symbol">℞</span><span>Medicines and instructions</span></div><canvas ref={ref} width={1000} height={1100} className="handwriting-canvas" aria-label="Handwriting area for prescription"
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/></div>
       <p className="empty">Review your writing before saving. The signed sheet is sent to Pharmacy, where the pharmacist records the medicines supplied.</p>
     </div>
-    <footer className="rx-footer"><p>Signed under your logged-in doctor account.</p><button type="button" disabled={busy||!count} onClick={save}>{busy?'Saving…':'Save and sign handwritten sheet'}</button></footer>
+    <PrescriptionSignature doctor={profile.name}/><footer className="rx-footer"><p>Signed under your logged-in doctor account.</p><button type="button" disabled={busy||!count} onClick={save}>{busy?'Saving…':'Save and sign handwritten sheet'}</button></footer>
     {message&&<Notice>{message}</Notice>}
   </section>;
 }
@@ -81,20 +84,55 @@ function WrittenSheet({row,patientName,footer}){
   return <article className="rx-paper rx-saved"><SheetHeader patientName={patientName} patientId={row.patient} doctor={row.authorName}
     date={row.recordedAt.toDate().toLocaleString()} title="Signed handwritten prescription"/>
     <div className="rx-body"><img className="handwritten-result" src={row.image} alt="Doctor's handwritten prescription sheet"/>{row.medicines&&<section className="doctor-medicine-list"><h4>Prescribed medicines</h4>{Object.entries(row.medicines).map(([key,m])=><div className="dispensing-line" key={key}><strong>{m.medicine}</strong><span>{m.prescribed} units</span></div>)}</section>}</div>
-    <footer className="rx-footer"><p>Signed by {row.authorName}. For information only; not a dispensing order.</p>{footer}</footer>
+    <PrescriptionSignature doctor={row.authorName} signed date={row.recordedAt.toDate().toLocaleString()}/><footer className="rx-footer"><p>For information only; not a dispensing order.</p>{footer}</footer>
   </article>;
 }
 function ShareForReview({row,patientName}){
-  const [message,report]=useState(''),[busy,setBusy]=useState(false);
-  if(auth.currentUser?.uid!==row.authorUid)return null;
-  async function share(){
-    if(busy)return;setBusy(true);report('');
-    try{await setDoc(doc(db,'pharmacyHandwritten',row.id),pharmacyReviewRecord({...row,patientName}));report('Sent to Pharmacy for review.');}
-    catch{report('Already shared or unable to share. Check Pharmacy review.');}
-    finally{setBusy(false);}
+  const [state,setState]=useState('checking'),[message,report]=useState(''),[busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  const owned=auth.currentUser?.uid===row.authorUid;
+  const sentDoc=doc(db,'pharmacyHandwritten',row.id);
+  function isSent(snap){
+    if(!snap.exists())return false;
+    const d=snap.data();
+    return d.authorUid===row.authorUid&&d.patient===row.patient&&d.stayId===row.stayId&&['Needs review','Reviewed'].includes(d.status);
   }
-  return <div><button type="button" className="outline" disabled={busy} onClick={share}>Send to Pharmacy review</button>{message&&<Notice>{message}</Notice>}</div>;
+  useEffect(()=>{
+    let active=true;setState('checking');report('');
+    if(!owned)return;
+    getDocFromServer(doc(db,'pharmacyHandwritten',row.id)).then(snapshot=>{
+      if(active)setState(isSent(snapshot)?'sent':'unsent');
+    },error=>{if(active)setState(error?.code==='permission-denied'?'unconfirmed':'offline');});
+    return()=>{active=false};
+  },[owned,row.id,row.patient,row.stayId,row.authorUid]);
+  if(!owned)return null;
+  async function share(){
+    if(inFlight.current||state==='sent'||state==='checking'||state==='offline')return;
+    inFlight.current=true;setBusy(true);report('');
+    try{
+      await setDoc(sentDoc,pharmacyReviewRecord({...row,patientName}));
+      setState('sent');report('Prescription successfully sent to Pharmacy for review.');
+    }catch{
+      try{const snapshot=await getDocFromServer(sentDoc);if(isSent(snapshot)){setState('sent');report('Prescription already sent to Pharmacy.');}else report('Unable to send. Please try again.');}
+      catch{report('Could not confirm that Pharmacy received this sheet. Check your connection and access.');}
+    }finally{inFlight.current=false;setBusy(false);}
+  }
+  async function retry(){
+    setState('checking');report('');
+    try{const snap=await getDocFromServer(sentDoc);setState(isSent(snap)?'sent':'unsent')}
+    catch(error){setState(error?.code==='permission-denied'?'unconfirmed':'offline');}
+  }
+  return <div className="rx-review-status">
+    <button type="button" className="outline" disabled={busy||['checking','sent','offline'].includes(state)} onClick={share}>
+      {state==='sent'?<><CheckCircle2 size={17}/> Sent to Pharmacy</>:state==='checking'?'Checking delivery…':busy?'Sending…':'Send to Pharmacy review'}
+    </button>
+    {state==='sent'&&<p className="rx-sent-confirmation" role="status">{message||'Successfully sent for Pharmacy review. No further action needed.'}</p>}
+    {state==='offline'&&<><p role="status">Delivery status unavailable. Reconnect to check.</p><button type="button" className="outline" onClick={retry}>Check again</button></>}
+    {state==='unconfirmed'&&<small>Delivery not confirmed yet.</small>}
+    {state!=='sent'&&message&&<Notice>{message}</Notice>}
+  </div>;
 }
+
 export function DoctorHandwrittenSheets({admission}){
   const {rows,error}=useSheets(admission.patient,admission.stayId,false);
   return <div className="rx-sheets"><h3>Saved handwritten prescriptions</h3>{error?<Notice>Handwritten history unavailable.</Notice>:rows===null?<p>Loading sheets…</p>:!rows.length?<p className="empty">No handwritten prescriptions saved yet.</p>:rows.map(row=><WrittenSheet key={row.id} row={row} patientName={admission.patientName} footer={<ShareForReview row={row} patientName={admission.patientName}/>}/>)}</div>;

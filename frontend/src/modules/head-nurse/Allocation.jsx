@@ -1,3 +1,4 @@
+import {clearDraft,draftKey,useDraftForm,useDraftState} from '../../formDrafts.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { BedDouble, CheckCircle2, MousePointerClick, ArrowLeft } from 'lucide-react';
 import './allocation.css';
@@ -8,9 +9,9 @@ import { eligibleBeds, isReadyBed } from '../../bed-matching.js';
 
 const admissionConfirmed = 'Admission confirmed. The bed is now occupied. Assign a nurse in Ward staffing.';
 
-function WaitingReview({ request, beds, save, busy, changeMode }) {
-  const [ward, setWard] = useState('');
-  const [roomRestriction, setRoomRestriction] = useState('');
+function WaitingReview({ request, beds, save, busy, changeMode, staffId }) {
+  const [ward, setWard] = useDraftState(draftKey(staffId,'waiting-ward',request.id),'');
+  const [roomRestriction, setRoomRestriction] = useDraftState(draftKey(staffId,'waiting-room',request.id),'');
   const [instructionConfirmed, setInstructionConfirmed] = useState(false);
   const room = request.room || roomRestriction;
   const wards = [...new Set([...beds.map(bed => bed.ward), request.ward].filter(Boolean))].sort();
@@ -33,6 +34,7 @@ function WaitingReview({ request, beds, save, busy, changeMode }) {
 
     save(async () => {
       await verifyPlacement(request, ward, room);
+      clearDraft(draftKey(staffId,'waiting-ward',request.id));clearDraft(draftKey(staffId,'waiting-room',request.id));
       if (action === 'manual') changeMode('manual');
       if (action === 'admit') {
         await allocateAndAdmit({ ...request, status: 'verified', ward, room }, recommended.id);
@@ -90,20 +92,21 @@ function WaitingReview({ request, beds, save, busy, changeMode }) {
 }
 
 function Review({ request, beds, available, save, busy, selectedBed, selectBed, mode, changeMode, staffId }) {
-  const [ward, setWard] = useState(request.ward || '');
-  const [newRoom,setNewRoom] = useState(request.room || '');
+  const [ward, setWard] = useDraftState(draftKey(staffId,'revision-ward',request.id),request.ward||'');
+  const [newRoom,setNewRoom] = useDraftState(draftKey(staffId,'revision-room',request.id),request.room||'');
+  const revision=useDraftForm(draftKey(staffId,'revision-reason',request.id),['reason']);
   const recommended = available[0];
   const selectedAvailable = available.some(bed=>bed.id===selectedBed);
 
   if (request.status === 'waiting') {
-    return <WaitingReview request={request} beds={beds} save={save} busy={busy} changeMode={changeMode} />;
+    return <WaitingReview request={request} beds={beds} save={save} busy={busy} changeMode={changeMode} staffId={staffId} />;
   }
 
-  if (mode === 'revision' && request.status === 'verified') return <form className="notice" onSubmit={async e => {
+  if (mode === 'revision' && request.status === 'verified') return <form {...revision.props} className="notice" onSubmit={async e => {
     e.preventDefault();
     const data = field(e);
     const ok = await save(() => revisePlacement(request,ward,newRoom,data.reason,staffId));
-    if (ok) changeMode('recommended');
+    if (ok) {revision.clear();clearDraft(draftKey(staffId,'revision-ward',request.id));clearDraft(draftKey(staffId,'revision-room',request.id));changeMode('recommended');}
   }}>
     <h3>Revise placement for {request.patientName || request.patient}</h3>
     <p>A different ward or room requires updated clinical authorization. No allocated bed will be changed.</p>
@@ -166,23 +169,24 @@ function Review({ request, beds, available, save, busy, selectedBed, selectBed, 
 }
 
 function CancelPending({request, staffId, save, busy}) {
-  const [confirm,setConfirm]=useState(false);
+  const [confirm,setConfirm]=useDraftState(draftKey(staffId,'cancel-open',request.id),false);
+  const cancellation=useDraftForm(draftKey(staffId,'cancel-reason',request.id),['cancelReason']);
   if(!['waiting','verified'].includes(request.status) || request.bed) return null;
   if(!confirm)return <button type="button" className="outline" disabled={busy} onClick={()=>setConfirm(true)}>Cancel admission request</button>;
-  return <form className="notice" onSubmit={e=>{
+  return <form {...cancellation.props} className="notice" onSubmit={async e=>{
     e.preventDefault();
-    save(()=>cancelRequest(request,field(e).cancelReason,staffId),'Admission request cancelled. Patient registration and history are retained.');
+    const ok=await save(()=>cancelRequest(request,field(e).cancelReason,staffId),'Admission request cancelled. Patient registration and history are retained.');if(ok){cancellation.clear();setConfirm(false);}
   }}>
     <h3>Cancel {request.patientName || request.patient}'s pending admission</h3>
     <p>This removes only the waiting request, not the patient's record. No bed will be changed.</p>
     <Field label="Cancellation reason"><input name="cancelReason" required maxLength={300}/></Field>
-    <div className="placement-actions"><button disabled={busy}>Confirm cancellation</button><button type="button" className="outline" onClick={()=>setConfirm(false)}>Keep request</button></div>
+    <div className="placement-actions"><button disabled={busy}>Confirm cancellation</button><button type="button" className="outline" onClick={()=>{cancellation.clear();setConfirm(false);}}>Keep request</button></div>
   </form>;
 }
 export default function Allocation({ placement: { requests, beds }, staffId }) {
-  const [selected, select] = useState('');
-  const [selectedBed, selectBed] = useState('');
-  const [mode,setMode] = useState('recommended');
+  const [selected, select] = useDraftState(draftKey(staffId,'allocation-selected'),'');
+  const [selectedBed, selectBed] = useDraftState(draftKey(staffId,'allocation-bed',selected),'');
+  const [mode,setMode] = useDraftState(draftKey(staffId,'allocation-mode',selected),'recommended');
   const [busy, setBusy] = useState(false);
   const [message, report] = useState('');
   const review = useRef(null);

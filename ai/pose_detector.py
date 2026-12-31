@@ -65,6 +65,35 @@ class PoseDetection:
         )
 
 
+def resolve_inference_device(requested: Optional[str] = None) -> tuple[str, bool]:
+    """Select compatible CUDA GPU when available (with FP16), otherwise fall back to CPU."""
+    choice = (requested or os.environ.get("NEXCARE_AI_DEVICE", "auto")).strip().lower()
+    if choice in ("", "auto"):
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                probe = torch.zeros((1, 1), device="cuda:0")
+                _ = (probe + 1).item()
+                return "cuda:0", True
+        except Exception:
+            pass
+        return "cpu", False
+    if choice.startswith("cuda") or choice == "gpu":
+        target = "cuda:0" if choice in ("cuda", "gpu") else choice
+        try:
+            import torch
+
+            if torch.cuda.is_available():
+                probe = torch.zeros((1, 1), device=target)
+                _ = (probe + 1).item()
+                return target, True
+        except Exception:
+            pass
+        return "cpu", False
+    return "cpu", False
+
+
 class PoseDetector:
     """Wraps Ultralytics YOLO Pose (with optional ByteTrack) for person & keypoint detection."""
 
@@ -90,7 +119,7 @@ class PoseDetector:
         self.min_mean_keypoint_conf = min_mean_keypoint_conf
         self.min_box_size_px = min_box_size_px
         self.imgsz = imgsz
-        self.device = device
+        self.device, self.use_half = resolve_inference_device(device)
         self.use_bytetrack = use_bytetrack
         self.bytetrack_config = bytetrack_config
         self.bytetrack_active = False
@@ -121,6 +150,24 @@ class PoseDetector:
                 f"Failed to load YOLO Pose model '{model_path}': {exc}"
             ) from exc
 
+    @property
+    def device_label(self) -> str:
+        return "GPU (CUDA)" if str(self.device).startswith("cuda") else "CPU"
+
+    def warmup(self) -> None:
+        """Run a single fixed-resolution warmup pass so live frame 1 does not stall."""
+        dummy = np.zeros((self.imgsz, self.imgsz, 3), dtype=np.uint8)
+        try:
+            self.detect(dummy, use_tracking=False)
+        except Exception:
+            if str(self.device).startswith("cuda"):
+                self.device = "cpu"
+                self.use_half = False
+                self.detect(dummy, use_tracking=False)
+            else:
+                raise
+        self.reset_tracker()
+
     def reset_tracker(self) -> None:
         """Reset ByteTrack predictor state when switching or looping video sources."""
         predictor = getattr(self._model, "predictor", None)
@@ -132,6 +179,7 @@ class PoseDetector:
         if frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
             return []
 
+        extra_kwargs = {"half": True} if self.use_half else {}
         results = None
         if use_tracking and self.use_bytetrack:
             try:
@@ -143,6 +191,7 @@ class PoseDetector:
                     persist=True,
                     tracker=self.bytetrack_config,
                     verbose=False,
+                    **extra_kwargs,
                 )
                 self.bytetrack_active = True
             except Exception:
@@ -158,9 +207,22 @@ class PoseDetector:
                     imgsz=self.imgsz,
                     device=self.device,
                     verbose=False,
+                    **extra_kwargs,
                 )
             except Exception as exc:
-                raise PoseDetectorError(f"YOLO Pose inference failed: {exc}") from exc
+                if str(self.device).startswith("cuda"):
+                    # Reliable CPU fallback if CUDA runtime fails mid-run.
+                    self.device = "cpu"
+                    self.use_half = False
+                    results = self._model.predict(
+                        source=frame,
+                        conf=self.conf_threshold,
+                        imgsz=self.imgsz,
+                        device="cpu",
+                        verbose=False,
+                    )
+                else:
+                    raise PoseDetectorError(f"YOLO Pose inference failed: {exc}") from exc
 
         if not results:
             return []

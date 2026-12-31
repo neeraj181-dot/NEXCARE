@@ -1,3 +1,4 @@
+import {draftKey,useDraftForm} from '../../formDrafts.js';
 import React,{useEffect,useState} from 'react';
 import {collection,doc,onSnapshot,orderBy,query,runTransaction,serverTimestamp,where} from 'firebase/firestore';
 import {db} from '../../firebase-local.js';
@@ -14,6 +15,7 @@ function Administration({root,order,profile}) {
   const [unavailable,fail]=useState(false);
   const [busy,setBusy]=useState(false);
   const [message,report]=useState('');
+  const draft=useDraftForm(draftKey(profile.uid,'administration',...root,order.id),['units']);
   const total=doc(db,...root,'medicationAdministration',order.id);
 
   useEffect(()=>watch(query(collection(total,'entries'),orderBy('recordedAt','desc')),
@@ -41,7 +43,7 @@ function Administration({root,order,profile}) {
         tx.set(entry,{units,recordedBy:profile.uid,recordedAt:serverTimestamp()});
         tx.set(total,{units:before+units,lastEntry:entry.id});
       });
-      form.reset();
+      draft.clear();form.reset();
       report('Medication administration recorded.');
     } catch {
       report('Administration could not be recorded. Check the active assignment and remaining units.');
@@ -52,7 +54,7 @@ function Administration({root,order,profile}) {
     <h4>{order.medicine}</h4>
     <p className="empty">{order.quantity} dispensed · {remaining} unrecorded units</p>
     <p>{order.instructions}</p>
-    {remaining>0 && <form onSubmit={save}>
+    {remaining>0 && <form {...draft.props} onSubmit={save}>
       <Field label="Units actually given"><input type="number" name="units" min={1} max={remaining} step={1} required/></Field>
       <label><span><input type="checkbox" name="given" required style={{width:'auto'}}/> Confirm these units were administered.</span></label>
       <button disabled={busy}>Record administration</button>

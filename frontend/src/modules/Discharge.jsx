@@ -1,3 +1,4 @@
+import {clearDraft,draftKey,useDraftForm,useDraftState} from '../formDrafts.js';
 import React,{useEffect,useState} from 'react';
 import {onSnapshot} from 'firebase/firestore';
 import {Field,Notice,Panel} from '../components.jsx';
@@ -38,7 +39,9 @@ function AuthorizedInstructions({patient,stayId}) {
 function Review({admission,profile,role}) {
   const {progress,error}=useProgress(admission.patient,admission.stayId);
   const [busy,setBusy]=useState(false);
-  const [medications,setMedications]=useState([]),[noMedicines,setNoMedicines]=useState(false);
+  const medsKey=draftKey(profile.uid,'discharge-medicines',admission.patient,admission.stayId);
+  const [medications,setMedications]=useDraftState(medsKey,[]),[noMedicines,setNoMedicines]=useState(false);
+  const draft=useDraftForm(draftKey(profile.uid,'discharge',admission.patient,admission.stayId),['summary','followUp']);
   const [message,report]=useState('');
   async function save(event) {
     event.preventDefault();
@@ -53,6 +56,7 @@ function Review({admission,profile,role}) {
       } else if(role==='nurse'){
         await confirmNursingReadiness(admission,profile.uid,Object.fromEntries(checklist.map(([key])=>[key,data.has(key)])));
       } else await finalizeDischarge(admission.request,profile.uid);
+      if(role==='doctor'){draft.clear();clearDraft(medsKey);setMedications([]);}
       report(role==='head-nurse'?'Discharge confirmed. Bed now awaits cleaning.':'Discharge step recorded.');
     } catch (error) {
       report(error?.code==='permission-denied'?'The discharge step was denied. Check your assignment and the current status.':error.message);
@@ -65,7 +69,7 @@ function Review({admission,profile,role}) {
     <DischargeProgress status={nurseReady?'ready':progress?.status==='ready'?'authorized':progress?.status}/>
     <p className="empty">{progress ? 'Doctor authorized · '+progress.authorizedAt.toDate().toLocaleString() : 'Awaiting assigned doctor authorization.'}
       {progress?.readyAt && ' · Nursing readiness recorded '+progress.readyAt.toDate().toLocaleString()}</p>
-    {role==='doctor' && !progress && <form onSubmit={save}>
+    {role==='doctor' && !progress && <form {...draft.props} onSubmit={save}>
       <Field label="Discharge summary"><textarea name="summary" required maxLength={1200} rows={4}/></Field>
       <Field label="Follow-up instructions"><textarea name="followUp" required maxLength={1000} rows={3}/></Field>
       <MedicinePlanEditor rows={medications} setRows={setMedications} noMedicines={noMedicines} setNoMedicines={setNoMedicines}/>
@@ -89,6 +93,6 @@ function Review({admission,profile,role}) {
 
 export function DischargePage({assigned,profile,role}) {
   return <Panel title="Discharge" sub="Fictional inpatient workflow">
-    <PatientChart assigned={assigned}>{admission=><Review admission={admission} profile={profile} role={role}/>}</PatientChart>
+    <PatientChart assigned={assigned} enhanced>{admission=><Review admission={admission} profile={profile} role={role}/>}</PatientChart>
   </Panel>;
 }

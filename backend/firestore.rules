@@ -175,6 +175,11 @@ service cloud.firestore {
           && q.status == 'occupied' && q.id == d.stayId && q.doctorUid == request.auth.uid;
       }
       allow create: if doctor() && validShare(request.resource.data);
+      // Only the author, while still treating the active admission, may get their own shared prescription.
+      // Collection listing and pharmacy dispensing details remain restricted.
+      allow get: if doctor() && resource.data.authorUid == request.auth.uid
+        && activeStay(get(placement(resource.data.patient)).data,resource.data.stayId)
+        && get(placement(resource.data.patient)).data.doctorUid == request.auth.uid;
       allow read: if pharmacist();
       allow update: if pharmacist() && resource.data.status == 'Needs review'
         && only(['status','reviewedBy','reviewedAt']) && request.resource.data.status == 'Reviewed'
@@ -232,6 +237,34 @@ service cloud.firestore {
       }
       allow update: if pharmacist() && validFill(request.resource.data);
     }
+    // Inventory receipts: immutable delivery receipt, atomically linked to one stock increase.
+    function receiptPath(id) { return /databases/$(database)/documents/inventoryReceipts/$(id); }
+    function receiptStockPath(batch) { return /databases/$(database)/documents/inventory/$(batch); }
+    function validReceipt(d) {
+      return d.keys().hasAll(['batch','name','quantity','expiresAt','supplier','reference','receivedBy','receivedAt'])
+        && d.keys().hasOnly(['batch','name','quantity','expiresAt','supplier','reference','receivedBy','receivedAt'])
+        && d.batch is string && d.batch.matches('^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.supplier is string && d.supplier.size() > 0 && d.supplier.size() <= 120
+        && d.reference is string && d.reference.size() <= 100
+        && d.quantity is int && d.quantity > 0 && d.quantity <= 100000
+        && d.expiresAt is int && d.expiresAt > request.time.toMillis()
+        && d.expiresAt <= 4102444800000 && d.expiresAt % 86400000 == 0
+        && d.receivedBy == request.auth.uid && d.receivedAt == request.time;
+    }
+    function receiptMatchesStock(d, id) {
+      let path = receiptStockPath(d.batch);
+      let next = getAfter(path).data;
+      let prior = exists(path) ? get(path).data.quantity : 0;
+      return next.batch == d.batch && next.name == d.name && next.expiresAt == d.expiresAt
+        && next.lastReceipt == id && next.quantity == prior + d.quantity;
+    }
+    match /inventoryReceipts/{id} {
+      allow read: if pharmacist();
+      allow create: if pharmacist() && validId(id) && validReceipt(request.resource.data)
+        && receiptMatchesStock(request.resource.data,id);
+    }
+
     match /inventory/{batch} {
       allow read: if pharmacist();
       function validDebit(d) {
@@ -253,6 +286,19 @@ service cloud.firestore {
           && d.quantity is int && d.quantity >= 0 && d.quantity == resource.data.quantity - (next.given - prior)
           && resource.data.expiresAt > request.time.toMillis();
       }
+      function validReceiptIncrease(d, prior) {
+        let path = receiptPath(d.lastReceipt);
+        let receipt = getAfter(path).data;
+        return validId(d.lastReceipt) && !exists(path) && validReceipt(receipt)
+          && receipt.batch == batch && d.batch == batch && d.name == receipt.name
+          && d.expiresAt == receipt.expiresAt && d.quantity is int
+          && d.quantity == prior + receipt.quantity && d.quantity <= 1000000;
+      }
+      allow create: if pharmacist() && request.resource.data.keys().hasOnly(['batch','name','quantity','expiresAt','lastReceipt'])
+        && validReceiptIncrease(request.resource.data,0);
+      allow update: if pharmacist() && (only(['quantity','lastReceipt'])
+        && validReceiptIncrease(request.resource.data,resource.data.quantity));
+
       allow update: if pharmacist() && (validDebit(request.resource.data) || handwrittenDebit(request.resource.data));
     }
     function owns(p) {

@@ -1,3 +1,4 @@
+import {draftKey,useDraftForm,useDraftState} from '../../formDrafts.js';
 import React, { useContext, useState } from 'react';
 import { Search, UserRoundPlus, UsersRound, ClipboardCheck, ArrowLeft, AlertCircle } from 'lucide-react';
 import './registration.css';
@@ -7,6 +8,7 @@ import { OverviewCard, OverviewLink } from '../OverviewCard.jsx';
 
 import { sendRequest } from '../../placement.js';
 import { DischargeStatus } from '../Discharge.jsx';
+import { PatientPicker } from '../ClinicalRecords.jsx';
 
 function allocationLabel(s, order) {
   const request = order.request;
@@ -121,8 +123,11 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
   const [invalid, setInvalid] = useState('');
   const [saving, setSaving] = useState(false);
   const [emergencyId, setEmergencyId] = useState('');
-  const [editingEmail, setEditingEmail] = useState('');
+  const [editingEmail, setEditingEmail] = useDraftState(draftKey(staffId,'reception-email-open'),'');
   const patient = s.patients.find(p => p.id === selected);
+  const registerDraft=useDraftForm(draftKey(staffId,'registration',patient?.temporary?patient.id:'new'),['name','age','gender','phone','email','confirmEmail']);
+  const emailDraft=useDraftForm(draftKey(staffId,'correct-email',selected),['email','confirmEmail']);
+  const requestDraft=useDraftForm(draftKey(staffId,'admission-request',selected),['type','time','reference']);
   const bed = occupiedBy(s, selected);
   const waiting = pending(s).find(a => a.patient === selected);
 
@@ -180,7 +185,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
           ? patients.map(p => p.id === id ? {...p, ...details, temporary:false} : p)
           : [...patients, {id, ...details}]};
       });
-      if (temporaryId) setEmergencyId(id);
+      registerDraft.clear(); if (temporaryId) setEmergencyId(id);
       select(id);
       report('Registered ' + id);
     } catch(error) {
@@ -200,7 +205,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
     try {
       const {email, confirmEmail} = field(event);
       await correctEmail({id:patient.id, email, confirmEmail});
-      setEditingEmail('');
+      emailDraft.clear();setEditingEmail('');
       report('The next activation request will use the updated email.');
     } catch (error) {
       setFormError(registrationError(error));
@@ -218,7 +223,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
         id: uid(), patient: selected, type: data.type, time: data.time,
         reference: data.reference.trim()
       });
-      report('Request sent to Head Nurse. Waiting for bed.');
+      requestDraft.clear();report('Request sent to Head Nurse. Waiting for bed.');
     } catch (error) {
       report(error.message);
     }
@@ -241,7 +246,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
     }
   }
 
-  const registrationForm = (!patient || patient.temporary) && (!registrationOnly || registerPatient || !s.patients.length) && <form onSubmit={register} noValidate className="reg-form"
+  const registrationForm = (!patient || patient.temporary) && (!registrationOnly || registerPatient || !s.patients.length) && <form {...registerDraft.props} onSubmit={register} noValidate className="reg-form"
     onChange={() => {setFormError('');setInvalid('');}}>
     <Field label="Full name"><input name="name" required maxLength={80} aria-invalid={invalid==='name'} placeholder="Enter full name" /></Field>
     <div className="reg-fields">
@@ -321,7 +326,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
           <div><dt>Email</dt><dd>{patient.email || 'Not recorded'}</dd></div>
         </dl>}
         {correctEmail && patient.activated === false && (editingEmail === patient.id ?
-          <form className="reg-form" onSubmit={saveEmail}>
+          <form {...emailDraft.props} className="reg-form" onSubmit={saveEmail}>
             <Field label="New activation email"><input name="email" type="email" required maxLength={254} /></Field>
             <Field label="Confirm new activation email"><input name="confirmEmail" type="email" required maxLength={254} /></Field>
             {formError && <p role="alert" className="notice">{formError}</p>}
@@ -337,7 +342,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
         {bed ? <Notice>Already admitted · {bed.ward} · {bed.id}</Notice> : waiting ? <>
           <p className="empty">{waiting.type} · {allocationLabel(s, waiting)}</p>
           <button onClick={() => openQueue(selected)}>Review admission</button>
-        </> : <form key={selected} onSubmit={record} className="reg-form">
+        </> : <form {...requestDraft.props} key={selected} onSubmit={record} className="reg-form">
           <p className="empty">Contact the clinical team if authorization is unclear.</p>
           <Field label="Admission type"><select name="type" defaultValue={patient.temporary || emergencyId === selected ? 'Emergency' : 'Routine'}>
             {!patient.temporary && <option>Routine</option>}<option>Emergency</option>
@@ -358,11 +363,10 @@ function Admissions({ s, selected, select }) {
   const admitted = s.admissions.filter(a => a.bed && !a.released);
   return <Panel title="Admissions" sub="Track the request. Head Nurse allocates a verified bed and confirms admission.">
     {order ? <>
-      <Field label="Pending admission">
-        <select value={order.patient} onChange={e => select(e.target.value)}>
-          {waiting.map(a => <option key={a.id} value={a.patient}>{patientLabel(s, a.patient)} · {a.type}</option>)}
-        </select>
-      </Field>
+      <PatientPicker pending label="Pending admission"
+        assigned={waiting.map(a=>({stayId:a.id,patient:a.patient,patientName:patientName(s,a.patient),contextLabel:a.type,contextDetail:allocationLabel(s,a)}))}
+        admission={{stayId:order.id,patient:order.patient,patientName:patientName(s,order.patient),contextLabel:order.type,contextDetail:allocationLabel(s,order)}}
+        onSelect={id=>{const next=waiting.find(a=>a.id===id);if(next)select(next.patient);}}/>
       <Notice>{allocationLabel(s, order)}</Notice>
       <p>{order.type} · {order.time.replace('T',' ')} · Manual clinical authorization</p>
       <p>{order.reference || [order.doctor, order.instruction].filter(Boolean).join(' · ')}</p>

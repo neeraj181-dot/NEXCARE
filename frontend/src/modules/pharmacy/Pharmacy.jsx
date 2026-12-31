@@ -5,7 +5,7 @@ import {readPharmacySession,writePharmacySession} from '../../pharmacySession.js
 import {Panel,Table,Tag,Notice,SectionContext} from '../../components.jsx';
 import {dispensePrescription} from '../../prescriptions.js';
 import '../prescription-sheet.css';
-import {SheetHeader} from '../PrescriptionSheet.jsx';
+import {SheetHeader,PrescriptionSignature} from '../PrescriptionSheet.jsx';
 import {DispensingChecklist,InventorySidebar} from '../DispensingChecklist.jsx';
 import {Search,ArrowLeft,FileText,UserRound,ChevronRight} from 'lucide-react';
 
@@ -120,17 +120,13 @@ function HandwrittenOrder({row,profile,patient,latest,inventory,selectedMedicine
     <div className="rx-body"><div className="rx-status">{latest&&<Tag>Latest prescription</Tag>}<Tag>{row.status}</Tag></div>
       {typeof row.image==='string'&&row.image.startsWith('data:image/png;base64,')?<img className="handwritten-result" src={row.image} alt="Signed handwritten prescription"/>:<Notice>Prescription image unavailable.</Notice>}
       {row.status==='Needs review'&&<button type="button" disabled={busy} onClick={review}>Mark reviewed</button>}{message&&<Notice>{message}</Notice>}
-    <DispensingChecklist row={row} profile={profile} inventory={inventory} selectedMedicine={selectedMedicine} onClearSelection={onClearSelection}/></div><footer className="rx-footer"><p>Record only medicines verified against this signed sheet. Do not duplicate separately issued structured orders.</p></footer>
+    <DispensingChecklist row={row} profile={profile} inventory={inventory} selectedMedicine={selectedMedicine} onClearSelection={onClearSelection}/></div><PrescriptionSignature doctor={row.authorName} signed date={row.signedAt.toDate().toLocaleString()}/><footer className="rx-footer"><p>Record only medicines verified against this signed sheet. Do not duplicate separately issued structured orders.</p></footer>
   </article>;
 }
 
+import {Inventory} from './Inventory.jsx';
 export function Pharmacy({profile,orders,inventory}) {
   const section=useContext(SectionContext);
   if(section==='overview'||section==='patient-prescriptions') return <PatientPrescriptions profile={profile} orders={orders} inventory={inventory}/>;
-  return <>
-    <Panel title="Inventory" sub="Fictional stock · Confirmed dispensing only">
-      <Table headers={['Medicine','Batch','Quantity','Expiry (UTC)']}
-        rows={inventory.map(s=>[s.name,s.batch,s.quantity,new Date(s.expiresAt-1).toISOString().slice(0,10)])}/>
-    </Panel>
-  </>;
+  return <Inventory profile={profile} inventory={inventory}/>;
 }

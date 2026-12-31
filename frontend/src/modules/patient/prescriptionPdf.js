@@ -121,14 +121,26 @@ async function renderHandwritingPdf(uid,patientName,ordered,filename){
   for(const [i,row] of ordered.entries()){
   const canvas=document.createElement('canvas');canvas.width=1785;canvas.height=2526;
   const c=canvas.getContext('2d');c.scale(3,3);c.fillStyle='white';c.fillRect(0,0,595,842);c.fillStyle='#bd450e';c.fillRect(0,0,595,8);
-  function line(t,x,y,size=12,bold=false,color='#252525'){c.font=(bold?'bold ':'')+size+'px Arial, sans-serif';c.fillStyle=color;c.fillText(String(t??''),x,y,505);}
-  line('NexCare',44,55,26,true,'#bd450e');line('FICTIONAL TRAINING RECORD',330,52,10,true,'#bd450e');
-  line('Handwritten inpatient prescription',44,107,23,true);line('Patient: '+patientName,44,149,15,true);line('Hospital ID: '+row.patient,44,172);
-  line('Doctor: '+row.authorName,44,203,15,true);line('Signed: '+row.recordedAt.toDate().toLocaleString(),44,225);
-  line('℞',44,278,30,true,'#bd450e');c.strokeStyle='#aaa';c.strokeRect(44,290,507,379);
+  function line(t,x,y,size=12,bold=false,color='#252525'){c.font=(bold?'bold ':'')+size+'px Arial, sans-serif';c.fillStyle=color;const maxWidth=x>=309?551-x:y>=126&&y<=218?232:551-x;c.fillText(String(t??''),x,y,maxWidth);}
+  line('NexCare',44,55,26,true,'#bd450e');line('INPATIENT CARE',411,48,10,true,'#6e2d0b');
+  line('Academic prototype / fictional record',366,64,9,false,'#616161');
+  c.strokeStyle='#bac0c5';c.beginPath();c.moveTo(44,76);c.lineTo(551,76);c.stroke();
+  line('Handwritten inpatient prescription',44,108,22,true);
+  c.strokeRect(44,126,507,92);c.beginPath();c.moveTo(298,126);c.lineTo(298,218);c.stroke();
+  line('PATIENT NAME',55,143,10,true,'#616161');line(patientName,55,165,14,true);
+  line('Hospital ID: '+row.patient,55,189,11);
+  line('PRESCRIBING DOCTOR',309,143,10,true,'#616161');line(row.authorName,309,165,14,true);
+  line('Signed: '+row.recordedAt.toDate().toLocaleString(),309,189,10);
+  line('Rx',44,244,21,true,'#bd450e');line('Medicines and instructions',80,243,12,true);
+  c.strokeStyle='#bac0c5';c.strokeRect(44,255,507,440);
   const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=row.image;});
-  const ratio=Math.min(505/img.width,377/img.height);c.drawImage(img,45,291,img.width*ratio,img.height*ratio);
-  line('Electronically signed by '+row.authorName,44,713,13,true);line('For information only. Not a dispensing order.',44,753,12,true,'#bd450e');line('Not valid for real treatment or dispensing.  Page '+(i+1)+' of '+ordered.length,44,777,11);
+  const ratio=Math.min(505/img.width,438/img.height);
+  c.drawImage(img,45+(505-img.width*ratio)/2,256,img.width*ratio,img.height*ratio);
+  c.beginPath();c.moveTo(347,719);c.lineTo(551,719);c.stroke();
+  line(row.authorName,347,738,12,true);line('Electronically recorded',347,755,10);
+  line('Fictional training record',44,732,12,true,'#bd450e');
+  line('Not valid for real treatment or dispensing.',44,754,10);
+  line('Page '+(i+1)+' of '+ordered.length,44,790,10);
   const page=await pdf.embedPng(canvas.toDataURL('image/png'));pdf.addPage([595,842]).drawImage(page,{x:0,y:0,width:595,height:842});
   }
   const bytes=await pdf.save();if(auth.currentUser?.uid!==uid)throw Error('Session changed');

@@ -128,7 +128,7 @@ assert mock_preview.closed
 assert preview_beats == ['live', 'stopped']
 assert mock_preview.calls == [
     ('Possible fall detected', 'Confirmed alert published to Ward A (preview-test-1)', 1),
-    ('Monitoring', 'Confirmed alert published to Ward A (preview-test-1)', 0),
+    ('No reliable pose - keep full body visible', 'Confirmed alert published to Ward A (preview-test-1)', 0),
 ]
 
 # Verify --preview is rejected without --camera-index (recorded mode stays unchanged).
@@ -362,4 +362,115 @@ with tempfile.TemporaryDirectory() as tmpdir:
         finally:
             os.environ.pop('NEXCARE_DETECTOR_EMAIL', None)
 
-print('PASS mock live capture, track deduplication, ward cooldown, heartbeat, preview orientation/overlay/close, cloud writer, DPAPI credentials, and shutdown')
+# Exercise AsyncLiveMonitor: latest-frame-only capture, non-blocking preview during slow inference & Firebase,
+# degraded monitoring status, and GPU-to-CPU fallback helper.
+import time as real_time
+sys.path.insert(0, str(bridge_path.parent))
+from live_fast_path import AsyncLiveMonitor
+from pose_detector import resolve_inference_device
+
+dev, half = resolve_inference_device('cpu')
+assert (dev, half) == ('cpu', False)
+auto_dev, auto_half = resolve_inference_device('auto')
+assert auto_dev in ('cpu', 'cuda:0') and isinstance(auto_half, bool)
+
+degraded_frame = mod['render_preview_frame'](
+    cv2, raw_frame, [],
+    ward_label='Ward A',
+    status_text='Degraded monitoring - slow inference',
+    alert_text='Alert status: None published',
+    metrics_text='4.0 AI fps | 250 ms infer | CPU',
+)
+assert degraded_frame.shape == raw_frame.shape
+assert not np.array_equal(degraded_frame, raw_frame)
+
+
+class FastMockCamera:
+    def __init__(self):
+        self.closed = False
+        self.count = 0
+
+    def __enter__(self):
+        return self
+
+    def read(self):
+        self.count += 1
+        real_time.sleep(0.01)  # ~100 Hz synthetic capture
+        return True, raw_frame.copy()
+
+    def __exit__(self, *args):
+        self.closed = True
+
+
+class SlowFirebaseBridge:
+    ward_label = 'Ward A'
+
+    def __init__(self):
+        self.heartbeats = 0
+        self.publishes = []
+        self.stopped = False
+
+    def heartbeat(self, mode):
+        real_time.sleep(0.25)  # simulate 250 ms Firebase latency
+        self.heartbeats += 1
+
+    def publish(self, event_id, mode, detected_at):
+        real_time.sleep(0.25)
+        self.publishes.append((event_id, mode))
+        return 'published'
+
+    def stop(self):
+        self.stopped = True
+
+
+class ResponsivePreview:
+    def __init__(self):
+        self.calls = []
+        self.closed = False
+        self.t0 = real_time.monotonic()
+
+    def poll(self):
+        return True
+
+    def show(self, frame, statuses, *, status_text, alert_text, metrics_text=None):
+        self.calls.append((real_time.monotonic() - self.t0, status_text, alert_text, metrics_text))
+        # Stop after 10 smooth preview frames (~0.35s) even while Firebase & slow inference run.
+        return len(self.calls) < 10
+
+    def close(self):
+        self.closed = True
+
+
+slow_infer_calls = {'n': 0}
+
+
+def slow_infer(frame, elapsed):
+    slow_infer_calls['n'] += 1
+    real_time.sleep(0.12)  # slower than capture (120 ms) -> triggers backlog drop & slow-inference degraded check
+    return [mock_status] if slow_infer_calls['n'] == 1 else []
+
+
+async_cam = FastMockCamera()
+slow_bridge = SlowFirebaseBridge()
+resp_preview = ResponsivePreview()
+async_mon = AsyncLiveMonitor(
+    slow_bridge,
+    async_cam,
+    slow_infer,
+    'async-test',
+    preview=resp_preview,
+    device_label='CPU',
+    preview_fps=30.0,
+    slow_infer_ms=80.0,
+)
+async_mon.run()
+assert async_cam.closed and resp_preview.closed and slow_bridge.stopped
+assert len(resp_preview.calls) == 10
+# Preview must have rendered multiple smooth frames without stalling for 250ms Firebase calls.
+assert resp_preview.calls[-1][0] < 1.0
+assert async_mon.captured_frames > async_mon.inferred_frames
+assert async_mon.dropped_frames > 0
+assert any('Degraded monitoring - slow inference' in row[1] for row in resp_preview.calls)
+assert len(slow_bridge.publishes) == 1
+
+print('PASS mock live capture, track deduplication, ward cooldown, heartbeat, preview orientation/overlay/close, cloud writer, DPAPI credentials, async pipeline, and shutdown')

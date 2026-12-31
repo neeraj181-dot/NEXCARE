@@ -1,3 +1,4 @@
+import {draftKey,useDraftState} from '../../formDrafts.js';
 import React, {useContext, useEffect, useState} from 'react';
 import {collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
 import Allocation from './Allocation.jsx';
@@ -87,21 +88,22 @@ function HeadNurseSafety({safety}) {
 function Assignment({request, staffId, roster, role}) {
   const doctor = role === 'doctor';
   const current = request[role+'Uid'] || '';
-  const [selection, select] = useState(null);
+  const [selection, select] = useDraftState(draftKey(staffId,'staff-assign',request.id,role),null);
+  const [verified,setVerified]=useState(false);
   const [busy, setBusy] = useState(false);
   const [message, report] = useState('');
   const options = roster.filter(n => doctor || n.ward === request.ward).sort((a,b) => a.name.localeCompare(b.name));
   const draft = selection?.base === current ? selection : null;
   const uid = draft?.uid ?? current;
   const changed = uid !== current && options.some(profile => profile.uid === uid);
-  const confirmed = draft?.confirmed === true;
+  const confirmed = verified;
   async function save(event) {
     event.preventDefault();
     if (busy || !changed || (doctor && !confirmed)) return;
     setBusy(true); report('');
     try {
       const name = await assignStaff(request, role, uid, staffId, confirmed);
-      select(null);
+      select(null);setVerified(false);
       report('Assignment saved for '+name+'.');
     } catch (error) {
       report(error.code === 'permission-denied'
@@ -113,14 +115,14 @@ function Assignment({request, staffId, roster, role}) {
     <strong>{request[role] || 'Not assigned'}</strong>
     <select aria-label={(doctor?'Treating doctor for ':'Receiving nurse for ') + request.patient}
       value={options.some(profile => profile.uid === uid) ? uid : ''} required
-      onChange={event => {select({base:current,uid:event.target.value,confirmed:false});report('');}}
+      onChange={event => {select({base:current,uid:event.target.value});setVerified(false);report('');}}
       disabled={busy || !options.length}>
       <option value="">{!options.length ? 'No eligible '+role+'s' : doctor?'Select treating doctor':'Select ward nurse'}</option>
       {options.map(n => <option key={n.uid} value={n.uid}>{n.name}</option>)}
     </select>
     {doctor && changed && <label><span>
       <input type="checkbox" name="confirmed" required checked={confirmed} disabled={busy}
-        onChange={event=>select({...draft,confirmed:event.target.checked})} style={{width:'auto'}}/> I verified the medical team’s instruction.
+        onChange={event=>setVerified(event.target.checked)} style={{width:'auto'}}/> I verified the medical team’s instruction.
     </span></label>}
     <button type="submit" disabled={busy || !changed || (doctor && !confirmed)}>
       {busy?'Saving…':(current?'Change ':'Assign ')+role}

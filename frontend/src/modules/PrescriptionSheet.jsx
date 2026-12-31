@@ -1,3 +1,4 @@
+import {clearDraft,draftKey,useDraftState} from '../formDrafts.js';
 import React,{useEffect,useState} from 'react';
 import {collection,doc,onSnapshot,orderBy,query,serverTimestamp,writeBatch} from 'firebase/firestore';
 import {Plus,X} from 'lucide-react';
@@ -52,14 +53,22 @@ export function useDoctorPrescriptions(admission){
 }
 
 export function SheetHeader({patientName,patientId,doctor,date,title}){
-  return <header className="rx-header">
-    <div className="rx-brand"><img src="/nexcare-wordmark.svg" alt="NexCare"/><span>INPATIENT CARE · FICTIONAL TRAINING RECORD</span></div>
-    <h3>{title}</h3>
-    <div className="rx-meta">
-      <div><span>Patient</span><strong>{patientName}</strong><small>Hospital ID: {patientId}</small></div>
-      <div><span>Prescribing doctor</span><strong>{doctor}</strong><small>{date}</small></div>
+  return <header className="rx-header rx-letterhead">
+    <div className="rx-brand"><img src="/nexcare-wordmark.svg" alt="NexCare"/><div className="rx-letterhead-caption"><strong>INPATIENT CARE</strong><span>Academic prototype · Fictional records</span></div></div>
+    <div className="rx-title-line"><h3>{title}</h3><span className="rx-document-label">PRESCRIPTION</span></div>
+    <div className="rx-meta rx-letterhead-meta">
+      <div><span>PATIENT NAME</span><strong>{patientName}</strong><small>Hospital ID: {patientId}</small></div>
+      <div><span>PRESCRIBING DOCTOR</span><strong>{doctor}</strong><small>Inpatient care</small></div>
+      <div><span>DATE / TIME</span><strong>{date||'Not recorded'}</strong></div>
     </div>
   </header>;
+}
+
+export function PrescriptionSignature({doctor,signed=false,date}){
+  return <div className="rx-signature-strip">
+    <div><strong>{signed?'Signed prescription':'Prescriber confirmation'}</strong><span>Academic training record — not valid for medical use.</span></div>
+    <div className="rx-signature-name"><strong>{doctor}</strong><span>{signed?'Electronically recorded':'Signature recorded on save'}</span>{date&&<small>{date}</small>}</div>
+  </div>;
 }
 
 export function PrescriptionSheet({rows,patientName,renderAction,footer}){
@@ -85,7 +94,8 @@ export function PrescriptionSheet({rows,patientName,renderAction,footer}){
 const emptyMedicine=()=>({id:crypto.randomUUID(),medicine:'',instructions:'',quantity:''});
 
 export function PrescriptionComposer({profile,admission,onDraftSaved}){
-  const [rows,setRows]=useState(()=>[emptyMedicine()]);
+  const draft=draftKey(profile.uid,'structured-prescription',admission.patient,admission.stayId);
+  const [rows,setRows]=useDraftState(draft,()=>[emptyMedicine()]);
   const [busy,setBusy]=useState(false);
   const [message,report]=useState('');
   function setField(id,field,value){setRows(old=>old.map(row=>row.id===id?{...row,[field]:value}:row));report('');}
@@ -114,7 +124,7 @@ export function PrescriptionComposer({profile,admission,onDraftSaved}){
       }
       await batch.commit();
       onDraftSaved?.(savedQuantities);
-      setRows([emptyMedicine()]);
+      setRows([emptyMedicine()]);clearDraft(draft);
       report('Saved as draft. Review the order below and click Sign & Send to Pharmacy.');
     }catch{report('Unable to save the draft. Check your treating doctor assignment and connection; no partial draft was saved.');}
     finally{setBusy(false);}

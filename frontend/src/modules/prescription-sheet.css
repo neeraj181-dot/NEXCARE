@@ -96,3 +96,36 @@
 .dispensing-submit-form{display:grid;gap:12px}.stock-draft-card label{display:grid;gap:4px;min-width:0;font-size:12px}.stock-draft-card textarea{min-height:58px;resize:vertical}.stock-draft-card input,.stock-draft-card select,.stock-draft-card textarea{min-width:0;max-width:100%}.stock-submit-footer{display:grid;gap:10px;padding:14px;border-top:1px solid var(--line);background:var(--paper);border-radius:9px}.stock-submit-footer>p{font-size:13px;color:var(--muted)}.stock-submit-footer>button{justify-self:end;min-height:45px}.stock-submit-footer .dispensing-check{font-size:13px}
 
 .frame .stock-submit-footer button:disabled{opacity:.5;cursor:not-allowed;filter:none}
+
+/* Hospital-style prescription stationery; editor tools retain portal theme. */
+.rx-letterhead{background:#fff;color:#222932;border-top:4px solid #be4b13;border-bottom:1px solid #dedede;padding:24px 28px}
+.rx-letterhead .rx-brand{border-bottom:1px solid #d9d9d9;padding-bottom:12px;margin-bottom:15px;align-items:center}
+.rx-letterhead .rx-brand img{width:144px}
+.rx-letterhead-caption{display:grid;gap:3px;text-align:right}
+.rx-letterhead-caption strong{color:#6e2d0b;font-size:11px;letter-spacing:.12em}
+.rx-letterhead-caption span{font-size:10px;color:#616161}
+.rx-title-line{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.rx-title-line h3{margin:0;color:#222932;font-size:clamp(17px,2.2vw,23px);letter-spacing:-.02em}
+.rx-document-label{font-size:10px;color:#8e390e;letter-spacing:.1em;font-weight:700}
+.rx-letterhead-meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr);gap:0;border:1px solid #d5d8db}
+.rx-letterhead-meta>div{padding:11px 12px;border-top:0;border-right:1px solid #d5d8db;align-content:start;min-width:0}
+.rx-letterhead-meta>div:last-child{border-right:0}
+.rx-letterhead-meta span{color:#656d75;font-size:10px;letter-spacing:.04em}
+.rx-letterhead-meta strong{color:#222932;overflow-wrap:anywhere;font-size:14px}
+.rx-letterhead-meta small{color:#4c535b;font-size:11px}
+.handwriting-editor{max-width:1040px!important;margin-inline:auto}
+.handwriting-editor .rx-body{gap:12px}
+.rx-writing-stationery{background:#fff;border:1px solid #d5d8db;border-radius:2px;color:#222932;min-width:0;overflow:hidden}
+.rx-writing-stationery .rx-writing-heading{padding:12px 16px 6px;display:flex;align-items:baseline;gap:12px;border-bottom:1px solid #e9e9e9}
+.rx-writing-heading .rx-symbol{font:700 28px Georgia,serif;color:#993e12}
+.rx-writing-heading span:last-child{font-size:12px;font-weight:600;color:#555}
+.handwriting-canvas{width:100%;height:auto;aspect-ratio:1000/1100;border:0;border-radius:0;display:block;touch-action:none}
+.rx-signature-strip{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;background:#fff;color:#242a31;padding:16px 22px;border-top:1px solid #d5d8db;flex-wrap:wrap}
+.rx-signature-strip>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.rx-signature-strip span,.rx-signature-strip small{color:#585e65;font-size:11px}
+.rx-signature-name{border-top:1px solid #777;padding-top:8px;min-width:min(100%,180px)!important;text-align:right}
+.rx-signature-name strong{font-size:14px}
+.handwritten-result{border-radius:2px;border-color:#d5d8db;object-fit:contain}
+@media(max-width:640px){.rx-letterhead{padding:16px}.rx-letterhead-meta{grid-template-columns:1fr 1fr}.rx-letterhead-meta>div:nth-child(2){border-right:0}.rx-letterhead-meta>div:last-child{grid-column:1/-1;border-top:1px solid #d5d8db}.rx-letterhead-caption{text-align:left}.rx-letterhead .rx-brand img{width:115px}.rx-signature-strip{padding:13px 16px}.rx-signature-name{text-align:left}}
+
+.rx-review-status{display:grid;gap:7px}.rx-review-status button{display:inline-flex;align-items:center;justify-content:center;gap:6px}.rx-review-status button:disabled{opacity:.8;cursor:default}.rx-sent-confirmation{color:var(--ink);font-size:12px}.rx-review-status small{font-size:11px;color:var(--muted)}
