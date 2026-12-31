@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
 import {initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore} from 'firebase-admin/firestore';
 import {createActivation} from './service.mjs';
 
 // Dedicated fresh instance only. No seed imports or real Firebase endpoints.
-const authHost = '127.0.0.1:29099';
-const firestoreHost = '127.0.0.1:28080';
+const authHost = '127.0.0.1:39099';
+const firestoreHost = '127.0.0.1:38080';
 const projectId = 'demo-nexcare3-activation';
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, authHost);
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST, firestoreHost);
@@ -17,7 +16,7 @@ const auth = getAuth(app);
 const id = 'P-90001';
 const other = 'P-90002';
 const inbox = 'activation-fiction@nexcare.example';
-const password = randomBytes(24).toString('base64url');
+const password = 'Fictional-test-only-72!';
 const stay = 'pilot-stay';
 const statePath = 'cloudActivation/' + id;
 const root = 'http://' + firestoreHost + '/v1/projects/' + projectId + '/databases/(default)/documents/';

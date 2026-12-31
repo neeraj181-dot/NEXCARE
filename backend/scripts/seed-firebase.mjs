@@ -1,4 +1,3 @@
-import {demoPassword} from './local-demo-password.mjs';
 // Explicit local emulator-only trusted provisioning; never connect to cloud.
 import {initial} from '../../frontend/src/data.js';
 import {demoMedicines,demoStockQuantity} from '../../frontend/src/demoMedicines.js';
@@ -13,7 +12,7 @@ async function json(url,opts={}){
   if(!response.ok){const e=new Error(data.error?.message||response.statusText);e.status=response.status;throw e;}
   return data;
 }
-async function provisionStaff(role, email = role+'@nexcare.example', password = demoPassword(email)) {
+async function provisionStaff(role, email = role+'@nexcare.example', password = 'nexcare') {
   const body = JSON.stringify({email, password, returnSecureToken:true});
   const options = {method:'POST',headers,body};
   let account;
@@ -168,7 +167,7 @@ for (const [ward, letters] of [['Ward A','ABDG'], ['Ward B','CEH'], ['ICU','FIJ'
   for (const letter of letters) {
     const suffix = letter.toLowerCase();
     const email = 'nurse-' + suffix + '@nexcare.example';
-    const uid = await provisionStaff('nurse', email);
+    const uid = await provisionStaff('nurse', email, 'nexcare-' + suffix);
     const nurse = {uid, name: 'Nurse ' + letter, email, ward};
     const staff = await json(docs+'/staff/'+uid, {headers:localHeaders});
     if (staff.fields.role.stringValue !== 'nurse') throw Error('Conflicting staff role for '+email);
@@ -216,7 +215,7 @@ await migrateNurses();
 for (const letter of 'ABC') {
   const suffix = letter.toLowerCase();
   const email = 'doctor-'+suffix+'@nexcare.example';
-  const uid = await provisionStaff('doctor',email);
+  const uid = await provisionStaff('doctor',email,'nexcare-dr-'+suffix);
   const profile = {uid,email,name:'Doctor '+letter};
   const staff = await json(docs+'/staff/'+uid,{headers:localHeaders});
   if (staff.fields.role.stringValue !== 'doctor') throw Error('Conflicting staff role for '+email);
@@ -230,7 +229,7 @@ console.log('Doctor accounts: 3');
 for (const letter of 'AB') {
   const suffix = letter.toLowerCase();
   const email = 'pharmacist-'+suffix+'@nexcare.example';
-  const uid = await provisionStaff('pharmacy',email);
+  const uid = await provisionStaff('pharmacy',email,'nexcare-rx-'+suffix);
   const profile = {uid,email,name:'Pharmacist '+letter};
   const staff = await json(docs+'/staff/'+uid,{headers:localHeaders});
   if (staff.fields.role.stringValue !== 'pharmacy') throw Error('Conflicting role for '+email);
@@ -253,7 +252,7 @@ for (const [suffix,patient,name] of [['a','P-1001','Sample Patient 01'],['b','P-
   if(record.length!==1 || record[0].mapValue.fields.name.stringValue!==name)
     throw Error('Cannot verify demo patient '+patient);
   const email='patient-'+suffix+'@nexcare.example';
-  const body=JSON.stringify({email,password:demoPassword(email),returnSecureToken:true});
+  const body=JSON.stringify({email,password:'nexcare-pt-'+suffix,returnSecureToken:true});
   let uid;
   try {
     uid=(await json(api+':signUp?key=demo-local-only',{method:'POST',headers,body})).localId;

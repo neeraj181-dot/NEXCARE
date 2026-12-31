@@ -181,7 +181,7 @@ class PatientBedTracker:
                 if st.locked_bed != zone.bed_number:
                     uncertain = True
                     conf = min(conf, 0.45)
-                    reason = f"Multiple people in {zone.bed_number} zone - verify manually"
+                    reason = f"Multiple people in {zone.bed_number} zone — verify manually"
 
             if zone is not None:
                 if st.locked_bed is None:
@@ -257,7 +257,7 @@ class PatientBedTracker:
                     )
                 )
             else:
-                # Patient moved outside configured bed zones - maintain sticky association!
+                # Patient moved outside configured bed zones — maintain sticky association!
                 if st.locked_bed and (now - st.locked_at) <= self.config.zone_sticky_seconds:
                     decayed_conf = max(0.50, st.locked_confidence * 0.90)
                     associations.append(

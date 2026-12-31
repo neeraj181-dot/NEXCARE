@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
 import {createServer, request} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {initializeApp, deleteApp} from 'firebase-admin/app';
@@ -19,7 +18,7 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 const marker = db.doc('nexcareMeta/readiness');
 const stage = registrationStage;
-const pass = randomBytes(24).toString('base64url');
+const pass = 'Emulator-only-password-72!';
 const emailA = 'fictional-alpha@example.invalid';
 const corrected = 'fictional-alpha-confirmed@example.invalid';
 const emailB = 'fictional-bravo@example.invalid';

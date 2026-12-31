@@ -36,3 +36,111 @@
 .reg-saved>button{justify-self:start}
 @media(max-width:1000px){.reg-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.reg-emergency{flex-wrap:wrap;align-items:flex-start}.reg-emergency>div{min-width:calc(100% - 48px)}.reg-emergency>button{width:100%}.reg-fields,.reg-patient-details{grid-template-columns:minmax(0,1fr)}.reg-count{width:100%}.reg-pagination{justify-content:space-between}}
+/* Reception registration: restrained clinical workspace; no workflow changes. */
+.frame .reg-workspace {
+  gap: 16px;
+  --reg-border: var(--line);
+  --reg-surface: var(--paper);
+  --reg-field: var(--paper);
+}
+.frame .reg-header {
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.frame .reg-header h2 {
+  font-size: 19px; font-weight: 650; letter-spacing: -.018em; line-height: 1.3;
+}
+.frame .reg-header p { font-size: 13px; line-height: 1.55; margin-top: 3px; }
+.frame .reg-grid { gap: 16px; grid-template-columns: minmax(0,1fr) minmax(0,1.06fr); }
+.frame .reg-lookup { gap: 12px; }
+.frame .reg-card {
+  border: 1px solid var(--reg-border);
+  border-radius: 8px;
+  background: var(--reg-surface);
+  padding: 20px;
+  gap: 16px;
+  box-shadow: 0 1px 2px rgba(20,22,26,.035);
+}
+.frame[data-theme="dark"] .reg-card { box-shadow: none; }
+.frame .reg-card-heading {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.frame .reg-card-heading > div { min-width: 0; }
+.frame .reg-card-heading h3 { font-size: 16px; font-weight: 680; letter-spacing: -.012em; }
+.frame .reg-card-heading p { margin-top: 3px; line-height: 1.5; font-size: 12.5px; }
+.frame .reg-icon {
+  flex: 0 0 27px; width: 27px; height: 27px;
+  border-radius: 0; background: transparent; color: var(--muted);
+}
+.frame .reg-icon svg { width: 20px; height: 20px; stroke-width: 1.7; }
+.frame .reg-form { max-width: none; gap: 13px; }
+.frame .reg-form label { font-size: 12.5px; font-weight: 600; gap: 6px; }
+.frame .reg-form :is(input:not([type=checkbox]),select,textarea) {
+  border: 1px solid var(--line);
+  background: var(--reg-field);
+  border-radius: 6px;
+  min-height: 44px;
+  padding: 10px 12px;
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.frame .reg-form :is(input,select,textarea):hover { border-color: var(--control-edge); }
+.frame .reg-form :is(input,select,textarea):focus {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb,var(--accent) 24%,transparent);
+  outline-offset: 1px;
+}
+.frame .reg-form [aria-invalid="true"] { border-color: #b42318; }
+.frame .reg-form :is(input,textarea)::placeholder { opacity: .75; }
+.frame .reg-fields { gap: 12px; }
+.frame .reg-workspace button { border-radius: 6px; font-size: 13px; font-weight: 650; padding: 10px 14px; box-shadow: none; line-height: 1.3; }
+.frame .reg-form > button { width: fit-content; justify-self: end; }
+.frame .reg-lookup > .reg-card:first-child .reg-form > button { justify-self: start; }
+.frame .reg-browse { gap: 12px; padding-top: 14px; }
+.frame .reg-browse strong { font-size: 13px; font-weight: 650; }
+.frame .reg-browse p { font-size: 12.5px; line-height: 1.5; }
+.frame .reg-browse button { width: fit-content; justify-self: start; }
+.frame .reg-directory { padding: 16px; }
+.frame .reg-directory .table-scroll { border: 1px solid var(--line); border-radius: 6px; }
+.frame .reg-directory :is(th,td) { font-size: 12px; padding: 10px; }
+.frame .reg-directory th { text-transform: none; font-weight: 650; letter-spacing: 0; }
+.frame .reg-directory td button { font-size: 12px; padding: 8px 10px; white-space: normal; }
+.frame .reg-pagination { gap: 8px; }
+.frame .reg-emergency {
+  padding: 13px 15px;
+  border-radius: 7px;
+  border-left: 3px solid var(--warning-line);
+  background: var(--warning-wash);
+}
+.frame .reg-emergency h3 { font-size: 14px; font-weight: 650; }
+.frame .reg-emergency p { font-size: 12.5px; }
+.frame .reg-patient-title { border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.frame .reg-patient-title strong { font-size: 20px; letter-spacing: -.015em; }
+.frame .reg-patient-details { gap: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.frame .reg-patient-details > div { border: 0; border-radius: 0; background: transparent; padding: 12px; border-bottom: 1px solid var(--line); }
+.frame .reg-patient-details dt { font-size: 12px; font-weight: 550; }
+.frame .reg-patient-details dd { font-weight: 550; }
+@media (min-width: 1160px) {
+  .frame .reg-lookup > .reg-card:first-child .reg-form { grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; }
+  .frame .reg-browse { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+}
+@media (max-width: 1000px) {
+  .frame .reg-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 850px) {
+  .frame .reg-form :is(input:not([type=checkbox]), select, textarea) { font-size: 16px; }
+}
+@media (max-width: 560px) {
+  .frame .reg-workspace { gap: 12px; }
+  .frame .reg-card { padding: 14px; gap: 14px; }
+  .frame .reg-directory { padding: 12px; }
+  .frame .reg-form > button, .frame .reg-browse button { width: 100%; justify-self: stretch; }
+  .frame .reg-fields, .frame .reg-patient-details { grid-template-columns: minmax(0,1fr); }
+  .frame .reg-emergency { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame .reg-form :is(input,select,textarea) { transition: none; }
+}

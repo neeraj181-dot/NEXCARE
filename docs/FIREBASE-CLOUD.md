@@ -1,12 +1,12 @@
 # NexCare Firebase cloud pilot
 
-## Cloud fall alerts
+## Cloud fall alerts · pending approval
 
 The default `npm run ai:recorded` and `npm run ai:webcam` commands still use the local emulator. The cloud variant sends only a possible-fall alert, source type, timestamp and acknowledgement metadata. It renews a short ward lease with each alert and uses create-only event IDs to deduplicate a recording. Video, frames, poses and patient identifiers stay on the workstation. The detector and model weights are shared with the existing local workflow.
 
-The cloud rules allow one dedicated Firebase Auth identity per ward (`Ward A`, `Ward B`, `ICU`). The Admin-created `wardDetectorWriters/{uid}` document must contain `uid`, `email`, `ward` and `enabled: true`, with no staff profile, clinical access or cloud IAM grant. Detector credentials are stored in Windows DPAPI-encrypted `.env.cloud-detector-credentials.local` under the workstation operator's Windows account. The cloud detector launcher automatically decrypts the credential for the selected ward in memory with no manual password prompt. Disable the mapping to revoke writer access. Reception cannot assign this role in the app.
+The proposed rules allow one dedicated Firebase Auth identity per ward. The Admin-created `wardDetectorWriters/{uid}` document must contain `uid`, `email`, `ward` and `enabled: true`. The first proposed identity is `detector-ward-a@example.com` for `Ward A`, with no staff profile, clinical access or cloud IAM grant. Provisioned detector credentials are stored in Windows DPAPI-encrypted `.env.cloud-detector-credentials.local` under the workstation operator's Windows account. The cloud detector launcher automatically decrypts the credential for the selected ward in memory with no manual password prompt. Disable the mapping to revoke writer access. Reception cannot assign this role in the app.
 
-Provision ward detector identities with `backend/scripts/cloud-activation/provision-detector.mjs` (dry-run via `--plan`, live via `--confirm-project=nexcare-33d19 --source demo-a`).
+After direct approval, verify the current release against `.firebase-test/cloud-activation/detector/pre-detector-active.rules`, deploy only the reviewed detector candidate, and verify the deployed rules before provisioning the Ward A identity with `backend/scripts/cloud-activation/provision-detector.mjs` (dry-run via `--plan`, live via `--confirm-project=nexcare-33d19 --source demo-a`). Existing staff, readiness, clinic records, and activation are outside this rollout. The existing clinic deployment is backed up in the same ignored folder.
 
 From PowerShell, run the launcher directly (or via `npm run` with `--` before flags):
 

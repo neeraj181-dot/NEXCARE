@@ -50,13 +50,11 @@ export function Shell({role,section,children,firebase=false,cloud=false,onSignOu
         })}
       </nav>
       <a className="back" href="#/login" onClick={event=>{clearPortalScroll();onSignOut?.(event);}}><LogOut size={17} aria-hidden="true" />Sign out</a>
-      <p className="side-foot">{cloud?'NexCare · Cloud pilot':firebase?"NexCare · Local Firebase":"NexCare · Frontend only"}</p>
     </aside>
     <main className="workspace" data-section={section}>
       <header className="topline">
         <span>Inpatient management <b>/ {role.name}</b></span>
         <div className="workspace-toolbar">
-          <span className="flag">{cloud?'Cloud Firebase · fictional pilot':firebase?"Local Firebase · fictional data":"Sample records"}</span>
           {notifications}<ThemeToggle theme={theme} onToggle={toggleTheme} />
         </div>
       </header>
@@ -66,7 +64,7 @@ export function Shell({role,section,children,firebase=false,cloud=false,onSignOu
           <p>{role.info}</p>
         </div>
         {children}
-        <footer>{cloud?'Cloud pilot · Fictional records only · No live monitoring':firebase
+        <footer>{cloud?'Academic prototype · Fictional records only · No live monitoring':firebase
           ? `Local emulator · Fictional records only · ${role.id==='nurse'?'Demo monitoring only':'No live monitoring'}`
           : 'Frontend only · Data resets on page refresh · No live monitoring'}</footer>
       </div>

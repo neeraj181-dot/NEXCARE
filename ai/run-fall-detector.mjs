@@ -64,6 +64,7 @@ function resolvePython() {
     join(aiDir, '.venv', 'bin', 'python'),
     join(repoRoot, '.venv', 'Scripts', 'python.exe'),
     join(repoRoot, '.venv', 'bin', 'python'),
+    join(repoRoot, '..', 'NEXCARE3', 'Ai patient recognitation', '.venv', 'Scripts', 'python.exe'),
   ].filter(Boolean);
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
