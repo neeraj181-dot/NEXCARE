@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, query, runTransaction, where } from 'firebase/firestore';
-import { db, receptionRef, cloudMode, cloudStage, cloudRegisteredPatients } from './firebase-local.js';
+import { db, receptionRef, cloudMode, cloudStage, cloudRegisteredPatients, cloudActivationEndpoint } from './firebase-local.js';
 import { defaultRouteForRole } from './authSession.js';
 import { roles } from './data.js';
 import { PortalPage } from './PortalPage.jsx';
@@ -112,7 +112,7 @@ export default function ReceptionFirebase({ role, section, sample, updateSample,
   }, [user?.uid, role.id, roleId, authorized, reception, registrationOnly, normalRegistration, clinician, identity]);
 
   async function registrationAction(action, data) {
-    const response = await fetch('/__nexcare/cloud-activation/' + action, {
+    const response = await fetch(cloudActivationEndpoint(action), {
       method:'POST', body:JSON.stringify(data), redirect:'error',
       headers:{'Content-Type':'application/json', Authorization:'Bearer ' + await user.getIdToken()},
     });

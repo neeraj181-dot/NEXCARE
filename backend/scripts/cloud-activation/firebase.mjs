@@ -31,8 +31,8 @@ export function cloudActivationPlugin(config, env, stage) {
   };
 }
 
-async function connect(config, {normal, patientId, inbox, stage}, cliDirectory) {
-  const {db, auth, close} = await openActivationOperator(config.projectId, cliDirectory);
+export async function connect(config, {normal, patientId, inbox, stage, callbackOrigin}, cliDirectory, operator = null) {
+  const {db, auth, close} = operator || await openActivationOperator(config.projectId, cliDirectory);
   const call = async (action, payload) => {
     const url = new URL('https://identitytoolkit.googleapis.com/v1/accounts:' + action);
     url.searchParams.set('key', config.apiKey);
@@ -53,6 +53,6 @@ async function connect(config, {normal, patientId, inbox, stage}, cliDirectory) 
     }),
     redeem:(email, oobCode) => call('signInWithEmailLink', {email, oobCode})
   };
-  if (normal) return {close, ...createRegisteredActivation({db, auth, emailLink, stage}), ...createPatientRegistration({db, auth, stage})};
+  if (normal) return {close, ...createRegisteredActivation({db, auth, emailLink, stage}, callbackOrigin), ...createPatientRegistration({db, auth, stage})};
   return {close, ...createActivation({db, auth, emailLink, patientId, inbox, stage, singleSend:stage === 'patient-verification'})};
 }

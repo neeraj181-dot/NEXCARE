@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { PortalArt, PortalPage } from './PortalPage.jsx';
-import { cloudMode, cloudProvisioned } from './firebase-local.js';
+import { cloudMode, cloudProvisioned, cloudActivationEndpoint } from './firebase-local.js';
 
 export async function patientAccount(action, body) {
   if (cloudMode) throw new Error('Local patient account endpoints are unavailable in cloud mode.');
@@ -17,7 +17,7 @@ async function activationAccount(action, body) {
   if (!cloudMode) return patientAccount(action, body);
   const payload = action === 'verify' ? {token:body.token, code:body.code}
     : action === 'finish' ? {session:body.session, password:body.password} : body;
-  const response = await fetch('/__nexcare/cloud-activation/' + action, {
+  const response = await fetch(cloudActivationEndpoint(action), {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
   });
   const data = await response.json();
@@ -64,7 +64,7 @@ export default function PatientActivation({ role }) {
     let active = true;
     async function check() {
       const reviewed = await cloudProvisioned();
-      const result = reviewed && await fetch('/__nexcare/cloud-activation/status').then(r => r.json());
+      const result = reviewed && await fetch(cloudActivationEndpoint('status')).then(r => r.json());
       if (active) setAvailable(result?.enabled === true);
     }
     check().catch(() => { if (active) setAvailable(false); });

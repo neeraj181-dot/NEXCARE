@@ -149,7 +149,7 @@ async function readBody(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function activationMiddleware(load) {
+export function activationMiddleware(load, { expectedOrigin = origin, expectedHost = 'localhost:5175', requireLocal = true, defer = promise => void promise } = {}) {
   return async (req, res, next) => {
     if (!req.url?.startsWith(prefix + '/')) return next();
     const action = req.url.slice(prefix.length + 1);
@@ -157,13 +157,13 @@ export function activationMiddleware(load) {
       'Content-Type':'application/json', 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer'
     }).end(JSON.stringify(data));
     const local = ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-    if (!local || req.headers.host !== 'localhost:5175') return reply(403);
+    if ((requireLocal && !local) || req.headers.host !== expectedHost) return reply(403);
     if (req.method === 'GET' && action === 'status') {
       const enabled = load ? await load().then(service => service.isReady()).catch(() => false) : false;
       return reply(200, {enabled});
     }
     const registrationAction = action === 'register' || action === 'correctEmail';
-    if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['content-type'] !== 'application/json' ||
+    if (req.method !== 'POST' || req.headers.origin !== expectedOrigin || req.headers['content-type'] !== 'application/json' ||
         (!registrationAction && !['start','verify','finish'].includes(action))) return reply(403);
     if (!load) return reply(503, {error:'Cloud activation is unavailable.'});
     try {
@@ -177,8 +177,8 @@ export function activationMiddleware(load) {
       const allowed = await activation.enabledAndWithinLimit();
       if (action === 'start') {
         // Same response and timing irrespective of registration or delivery eligibility.
+        if (allowed && validId(body?.id) && Object.keys(body).length === 1) defer(activation.begin(body.id).catch(() => {}));
         reply(200);
-        if (allowed && validId(body?.id) && Object.keys(body).length === 1) void activation.begin(body.id).catch(() => {});
         return;
       }
       if (!allowed) return reply(400, {error:failure});

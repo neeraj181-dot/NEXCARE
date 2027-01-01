@@ -45,3 +45,4 @@ ai/videos/
 *.sqlite
 *.sqlite3
 *.db
+.vercel

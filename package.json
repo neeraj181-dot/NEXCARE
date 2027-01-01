@@ -18,14 +18,20 @@
     "ai:recorded": "node ai/run-fall-detector.mjs recorded",
     "ai:webcam": "node ai/run-fall-detector.mjs webcam",
     "ai:cloud:recorded": "node ai/run-fall-detector.mjs recorded --cloud",
-    "ai:cloud:webcam": "node ai/run-fall-detector.mjs webcam --cloud"
+    "ai:cloud:webcam": "node ai/run-fall-detector.mjs webcam --cloud",
+    "build:hosted": "vite build --config frontend/vite.hosted.config.js"
   },
   "dependencies": {
+    "@vercel/functions": "3.13.0",
     "firebase": "12.6.0",
     "lucide-react": "0.475.0",
     "pdf-lib": "1.17.1",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "@vercel/oidc": "5.1.0",
+    "firebase-admin": "13.6.0",
+    "google-auth-library": "9.15.1",
+    "@google-cloud/firestore": "7.11.6"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "4.7.0",

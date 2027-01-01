@@ -7,7 +7,7 @@ const hour = 60 * 60_000;
 const proof = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const secret = () => randomBytes(32).toString('hex');
 
-export function createRegisteredActivation({db, auth, emailLink, stage, now = Date.now}) {
+export function createRegisteredActivation({db, auth, emailLink, stage, now = Date.now}, callbackOrigin = origin) {
   const ref = path => db.doc(path);
   const marker = ref('nexcareMeta/readiness');
   const registration = id => ref('patientRegistrations/' + id);
@@ -77,7 +77,7 @@ export function createRegisteredActivation({db, auth, emailLink, stage, now = Da
       const [pilot, patient, current] = await Promise.all([marker.get(), registration(id).get(), activation(id).get()]);
       if (!normalReady(pilot.data(), stage) || !matches(patient.data(), id, email) || current.data()?.link !== link ||
           current.data()?.dispatchUntil < now() + 10_000) return {dispatch:'cancelled'};
-      const callback = new URL(origin);
+      const callback = new URL(callbackOrigin);
       callback.searchParams.set('activation', token);
       callback.hash = '/patient/activate';
       await emailLink.send(email, callback.href);

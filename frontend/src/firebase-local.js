@@ -1,18 +1,22 @@
 import {initializeApp} from 'firebase/app';
 import {getAuth,initializeAuth,browserSessionPersistence,connectAuthEmulator} from 'firebase/auth';
 import {getFirestore,connectFirestoreEmulator,doc,getDocFromServer} from 'firebase/firestore';
-if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+const cloud = typeof __NEXCARE_CLOUD__ !== 'undefined' ? __NEXCARE_CLOUD__ : null;
+if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname) && !(cloud?.hostedOrigin === location.origin && location.protocol === 'https:')) {
   throw new Error('NexCare local demo is restricted to localhost.');
 }
 const isolated = import.meta.env.MODE === 'patient-test' || (typeof __NEXCARE_TEST__ !== 'undefined' && __NEXCARE_TEST__);
 const projectId = isolated ? 'demo-nexcare3-test' : 'demo-nexcare3';
-const cloud = typeof __NEXCARE_CLOUD__ !== 'undefined' ? __NEXCARE_CLOUD__ : null;
 export const cloudMode = cloud !== null;
+export function cloudActivationEndpoint(action) {
+  if(!['status','start','verify','finish','register','correctEmail'].includes(action))throw Error('Unknown activation action.');
+  return cloud?.hostedOrigin ? '/api/cloud-activation?action='+encodeURIComponent(action) : '/__nexcare/cloud-activation/'+action;
+}
 export const cloudStage = cloud?.stage ?? '';
 export const cloudRegisteredPatients = cloud?.registeredPatients === true;
 export const cloudReviewRecorded = Boolean(cloudStage);
-if (cloudMode && (isolated || location.origin !== 'http://localhost:5175')) {
-  throw new Error('Open the separate NexCare cloud pilot at http://localhost:5175.');
+if (cloudMode && (isolated || location.origin !== (cloud.hostedOrigin || 'http://localhost:5175'))) {
+  throw new Error('Open NexCare at its configured cloud origin.');
 }
 const app = cloudMode ? initializeApp(cloud.config,'nexcare-cloud-pilot')
   : initializeApp({projectId,apiKey:'demo-local-only',authDomain:projectId+'.firebaseapp.com'});
