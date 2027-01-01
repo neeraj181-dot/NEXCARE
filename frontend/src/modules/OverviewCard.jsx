@@ -5,9 +5,9 @@ export {OverviewLink} from './OverviewAction.jsx';
 
 export function OverviewCard({title, sub, metrics = [], message, children}) {
   return <Panel title={title} sub={sub}>
-    {metrics.length > 0 && <div className="status-strip">
-      {metrics.map(([label, value]) => <span key={label}>{label} <b>{value}</b></span>)}
-    </div>}
+    {metrics.length > 0 && <dl className="nc-metrics" aria-label={title+" summary"}>
+      {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>}
     {message && <p className="empty">{message}</p>}
     {children}
   </Panel>;

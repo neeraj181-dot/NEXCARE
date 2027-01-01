@@ -144,7 +144,6 @@ const patch = [
       allow create: if pilotReception() && validPilotRegistry(request.resource.data);`],
   ["          && d.patient == patient && validId(d.id) && d.status == 'waiting'", `          && d.patient == patient && validId(d.id) && d.status == 'waiting'
           && approvedRegistration(patient,d.patientName)`],
-  ["            && (!('medicines' in s) || (line in s.medicines && d.medicine == s.medicines[line].medicine && d.prescribed == s.medicines[line].prescribed))", "            && line in s.medicines && d.medicine == s.medicines[line].medicine && d.prescribed == s.medicines[line].prescribed"],
   ["            && get(stockPath(d.batch)).data.name == d.medicine", `            && get(stockPath(d.batch)).data.name == d.medicine
             && get(stockPath(d.batch)).data.expiresAt > request.time.toMillis()`],
 ];

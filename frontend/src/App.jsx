@@ -10,6 +10,7 @@ import Welcome from './Welcome.jsx';
 import ReceptionFirebase, { RoleMismatchBlock } from './ReceptionFirebase.jsx';
 import { slug } from './components.jsx';
 import { clearPortalScroll } from './portal-scroll.js';
+import { SessionLoading } from './PortalPage.jsx';
 
 const activePortals = roles.filter(role => ['reception', 'head-nurse', 'nurse', 'doctor', 'pharmacy', 'patient'].includes(role.id));
 
@@ -113,7 +114,7 @@ export default function App() {
     return <PatientActivation role={patientRole} />;
   }
   if (authState.status === 'checking' || (route.kind === 'portal' && authState.status === 'verifying')) {
-    return <p role="status" style={{ padding: 24 }}>Checking NexCare session…</p>;
+    return <SessionLoading />;
   }
   if (authState.status !== 'signed-in') {
     return <SignIn
@@ -123,7 +124,7 @@ export default function App() {
     />;
   }
   if (route.kind === 'login') {
-    return <p role="status" style={{ padding: 24 }}>Opening your NexCare workspace…</p>;
+    return <SessionLoading opening />;
   }
   const verificationStage = ['staff-verification', 'patient-verification', 'patient-registration'].includes(cloudStage);
   const admissionStage = cloudStage === 'reception-admission';

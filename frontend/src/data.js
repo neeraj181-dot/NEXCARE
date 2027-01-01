@@ -2,11 +2,11 @@ import { LAB_RESULTS_ENABLED } from './features.js';
 
 export const roles = [
   {id:'reception',name:'Reception',info:'Search existing patients, review their records, and register new patients.',sections:['Patient registration','Admissions','Assigned beds']},
-  {id:'nurse',name:'Nurse',info:'View your active ward assignments.',sections:['Overview','Safety alerts','Assigned patients','Nursing records','Discharge']},
-  {id:'doctor',name:'Doctor',info:'Review your active admissions and record fictional care notes.',sections:['Overview','Assigned patients','Clinical records',...(LAB_RESULTS_ENABLED?['Lab results']:[]),'Prescriptions','Discharge']},
-  {id:'head-nurse',name:'Head nurse',info:'Coordinate ward assignments and workload.',sections:['Overview','Bed allocation','Safety alerts','Ward staffing','Discharge']},
+  {id:'nurse',name:'Nurse',info:'Manage assigned patients, bedside observations and safety alerts.',sections:['Overview','Safety alerts','Assigned patients','Nursing records','Discharge']},
+  {id:'doctor',name:'Doctor',info:'Review active admissions, clinical records and treatment plans.',sections:['Overview','Assigned patients','Clinical records',...(LAB_RESULTS_ENABLED?['Lab results']:[]),'Prescriptions','Discharge']},
+  {id:'head-nurse',name:'Head nurse',info:'Coordinate bed allocation, ward staffing and patient discharge.',sections:['Overview','Bed allocation','Safety alerts','Ward staffing','Discharge']},
   {id:'lab',name:'Laboratory',info:'Enter, verify and release lab results.',sections:['Overview','Enter result','Results']},
-  {id:'pharmacy',name:'Pharmacy',info:'Review prescriptions and track stock.',sections:['Overview','Inventory']},
+  {id:'pharmacy',name:'Pharmacy',info:'Review prescriptions, dispense medicines and manage inventory.',sections:['Overview','Inventory']},
   {id:'patient',name:'Patient',info:'View your current admission and released records.',sections:['Overview','My admission','My observations',...(LAB_RESULTS_ENABLED?['My lab results']:[]),'My prescriptions','Discharge history']},
   {id:'admin',name:'Administrator',info:'Manage the hospital workspace.',sections:['Overview','Staff accounts','Ward configuration']},
 ];

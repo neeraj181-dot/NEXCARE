@@ -606,3 +606,30 @@
     border-radius: 16px;
   }
 }
+
+
+/* A restrained, full-page session loader: no fake percentage or forced delay. */
+.entry-page.nexcare-loading{display:grid;place-items:center;min-height:100vh;min-height:100svh;padding:24px;background:var(--surface);color:var(--text)}
+.nexcare-loading-content{display:flex;flex-direction:column;align-items:center;text-align:center;width:min(100%,360px);padding:24px;gap:12px}
+.nexcare-loading-content img{width:min(220px,100%);height:auto;display:block;margin-bottom:12px}
+.nexcare-loading-content h1{font-size:clamp(17px,3vw,20px);font-weight:600;line-height:1.35;letter-spacing:-.02em;margin:8px 0 0;color:var(--text)}
+.nexcare-loading-content p{font-size:14px;line-height:1.5;color:var(--secondary);margin:0}
+.nexcare-loading-progress{height:4px;width:min(180px,80%);border-radius:8px;background:var(--edge);overflow:hidden}
+.nexcare-loading-progress span{display:block;width:45%;height:100%;border-radius:inherit;background:#f26522;animation:nexcare-session-loading 1.25s ease-in-out infinite}
+@keyframes nexcare-session-loading{0%{transform:translateX(-110%)}100%{transform:translateX(235%)}}
+@media(prefers-reduced-motion:reduce){.nexcare-loading-progress span{animation:none;transform:translateX(62%)}}
+
+/* Branded ECG animation while authentication is actually in progress. */
+.nexcare-loading-content{animation:nexcare-loader-enter .28s ease-out both}
+.nexcare-loading-content img{animation:nexcare-logo-breathe 2.4s ease-in-out infinite}
+.nexcare-loading-ecg{width:min(220px,100%);height:54px;display:block;overflow:visible}
+.nexcare-loading-ecg path{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.nexcare-loading-ecg-track{stroke:var(--edge)}
+.nexcare-loading-ecg-trace{stroke:#f26522;stroke-dasharray:30 100;stroke-dashoffset:30;animation:nexcare-ecg-travel 1.65s linear infinite}
+@keyframes nexcare-loader-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nexcare-logo-breathe{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.82;transform:scale(.975)}}
+@keyframes nexcare-ecg-travel{from{stroke-dashoffset:30}to{stroke-dashoffset:-100}}
+@media(prefers-reduced-motion:reduce){
+  .nexcare-loading-content,.nexcare-loading-content img,.nexcare-loading-ecg-trace{animation:none}
+  .nexcare-loading-ecg-trace{stroke-dasharray:none;stroke-dashoffset:0}
+}

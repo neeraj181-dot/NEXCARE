@@ -46,7 +46,12 @@ export function Inventory({inventory,profile}) {
     finally{lock.current=false;setBusy(false);}
   }
   const change=(key,value)=>setDraft(d=>({...d,[key]:value}));
-  return <Panel title="Inventory" sub="Receive and monitor fictional pharmacy stock.">
+  return <Panel title="Inventory" sub="Manage medicine batches, stock levels and incoming deliveries.">
+    <dl className="nc-metrics" aria-label="Inventory summary">
+      <div><dt>Medicine batches</dt><dd>{inventory.length}</dd></div>
+      <div><dt>Available batches</dt><dd>{inventory.filter(s=>s.quantity>0&&s.expiresAt>Date.now()).length}</dd></div>
+      <div><dt>Out of stock / expired</dt><dd>{inventory.filter(s=>s.quantity<=0||s.expiresAt<=Date.now()).length}</dd></div>
+    </dl>
     <div className="inventory-toolbar">
       <div className="rx-search inventory-search"><Search size={18}/><input aria-label="Search medicines or batches" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search medicine or batch"/></div>
       <button type="button" onClick={()=>open()} disabled={busy}><Plus size={18}/> Add new inventory item</button>

@@ -92,7 +92,7 @@ function Review({admission,profile,role}) {
 }
 
 export function DischargePage({assigned,profile,role}) {
-  return <Panel title="Discharge" sub="Fictional inpatient workflow">
+  return <Panel title="Discharge" sub="Review discharge instructions and complete authorized discharge steps.">
     <PatientChart assigned={assigned} enhanced>{admission=><Review admission={admission} profile={profile} role={role}/>}</PatientChart>
   </Panel>;
 }

@@ -24,16 +24,17 @@ function parseVitals(fields) {
 }
 
 function ObservationEditor({profile,admission}) {
-  const [open,setOpen]=useState(true);
-  if(!open) return <div className="nursing-observation-complete">
-    <p role="status"><CheckCircle2 size={19} aria-hidden="true"/> Vital signs saved.</p>
-    <button type="button" className="outline" onClick={()=>setOpen(true)}><Plus size={17} aria-hidden="true"/> Record another observation</button>
+  const [editor,setEditor]=useState('open');
+  if(editor!=='open') return <div className="nursing-observation-complete">
+    {editor==='saved' && <p role="status"><CheckCircle2 size={19} aria-hidden="true"/> Vital signs saved.</p>}
+    {editor==='closed' && <span className="nursing-observation-closed">Vital signs form closed.</span>}
+    <button type="button" className="outline" onClick={()=>setEditor('open')}><Plus size={17} aria-hidden="true"/> {editor==='saved'?'Record another observation':'Open vital signs'}</button>
   </div>;
   return <section className="nursing-observation" aria-labelledby="nursing-observation-heading">
     <header><h3 id="nursing-observation-heading">New observation</h3><p>{profile.name} · Time recorded on save</p></header>
     <RecordForm profile={profile} admission={admission} kind="observations" parse={parseVitals}
       action="Save vital signs" success="Vital signs saved." savingLabel="Saving vital signs…"
-      onSaved={()=>setOpen(false)}>
+      onSaved={()=>setEditor('saved')} onClose={()=>setEditor('closed')}>
       <div className="nursing-vitals-grid">
         {readings.map(([name,label,unit,min,max,step=1])=><Field key={name}
           label={<span>{label} <small>({unit})</small></span>}>
@@ -63,7 +64,7 @@ export function Nurse({profile, assigned}) {
         <OverviewLink role="nurse" page="nursing-records">Open nursing records</OverviewLink>
       </OverviewCard>
       <OverviewCard title="Ward safety" sub={safety.status} message={safety.feedError ? 'Ward alerts are unavailable.' :
-        pendingAlerts === undefined ? 'Checking ward alerts…' : pendingAlerts ? `${pendingAlerts} unacknowledged demo ${pendingAlerts === 1 ? 'alert' : 'alerts'}.` : 'No unacknowledged demo alerts.'}>
+        pendingAlerts === undefined ? 'Checking ward alerts…' : pendingAlerts ? `${pendingAlerts} unacknowledged ${pendingAlerts === 1 ? 'alert' : 'alerts'}.` : 'No unacknowledged alerts.'}>
         <OverviewLink role="nurse" page="safety-alerts">View safety alerts</OverviewLink>
       </OverviewCard>
     </div>

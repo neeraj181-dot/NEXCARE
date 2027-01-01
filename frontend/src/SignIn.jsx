@@ -58,7 +58,7 @@ export default function SignIn({ externalError = '', verifying = false, onClearE
       return;
     }
     if (cloudMode && parsed.kind !== 'email') {
-      setError('Enter the email address registered with your cloud pilot account.');
+      setError('Enter your registered email address.');
       return;
     }
 
@@ -84,7 +84,7 @@ export default function SignIn({ externalError = '', verifying = false, onClearE
     } catch (e) {
       const unavailable = ['auth/network-request-failed', 'auth/timeout', 'unavailable', 'deadline-exceeded'].includes(e?.code);
       if (cloudMode) {
-        setError(unavailable ? 'Cloud Firebase is unavailable. Check the connection.' : 'Sign-in failed. Check your provisioned cloud email and password.');
+        setError(unavailable ? 'Cloud Firebase is unavailable. Check the connection.' : 'Sign-in failed. Check your registered email and password.');
         return;
       }
       if (unavailable) {
@@ -116,10 +116,10 @@ export default function SignIn({ externalError = '', verifying = false, onClearE
         <div className="unified-signin-card">
           <div className="unified-signin-head">
             <img className="signin-brand" src="/nexcare-wordmark.svg" alt="NexCare" width="136" height="31" />
-            <h1 id="signin-heading">Welcome back</h1>
+            <h1 id="signin-heading">Sign in to NexCare</h1>
             <p className="unified-signin-subtitle">
               {cloudMode
-                ? 'Sign in with your provisioned cloud email and password.'
+                ? 'Sign in with your registered email address and password.'
                 : 'Sign in with your email, username, or patient ID to open your workspace.'}
             </p>
           </div>

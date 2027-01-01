@@ -184,14 +184,29 @@ service cloud.firestore {
       allow update: if pharmacist() && resource.data.status == 'Needs review'
         && only(['status','reviewedBy','reviewedAt']) && request.resource.data.status == 'Reviewed'
         && request.resource.data.reviewedBy == request.auth.uid && request.resource.data.reviewedAt == request.time;
+      // A pharmacist may finalize once, linked to a verified dispensing line.
+      function validDispensingFinalization(d) {
+        let line = d.dispensingFinalizedLine;
+        let recorded = getAfter(handwrittenLine(id,line)).data;
+        return !('dispensingFinalizedAt' in resource.data)
+          && resource.data.status in ['Needs review','Reviewed']
+          && activeStay(get(placement(resource.data.patient)).data,resource.data.stayId)
+          && only(['dispensingFinalizedAt','dispensingFinalizedBy','dispensingFinalizedLine'])
+          && d.dispensingFinalizedAt == request.time && d.dispensingFinalizedBy == request.auth.uid
+          && line is string && line.matches('^([1-9]|[12][0-9]|30)$')
+          && recorded.recordedBy == request.auth.uid && recorded.recordedAt <= request.time;
+      }
+      allow update: if pharmacist() && validDispensingFinalization(request.resource.data);
       match /dispensing/{line} {
         function sheet() { return get(/databases/$(database)/documents/pharmacyHandwritten/$(id)).data; }
         function readable() { let s = sheet(); return owns(s.patient) && (activeStay(get(placement(s.patient)).data,s.stayId) || exists(patientHistory(s.patient,s.stayId))); }
-        function validLine(d,prior) {
+        function validLine(d,prior,repeat,replacement) {
           let s = sheet();
           return line.matches('^([1-9]|[12][0-9]|30)$') && s.status in ['Needs review','Reviewed']
             && activeStay(get(placement(s.patient)).data,s.stayId)
-            && d.keys().hasOnly(['medicine','prescribed','given','batch','reason','recordedBy','recordedAt','pharmacist'])
+            && ((repeat || replacement) ? 'dispensingFinalizedAt' in s : !('dispensingFinalizedAt' in s))
+            && d.keys().hasOnly(['medicine','prescribed','given','batch','reason','recordedBy','recordedAt','pharmacist','redispenseReceipt','correctionReceipt'])
+            && (repeat ? validRepeat(d,prior) : !('redispenseReceipt' in d))
             && d.medicine is string && d.medicine.size() > 0 && d.medicine.size() <= 100
             && (!('medicines' in s) || (line in s.medicines && d.medicine == s.medicines[line].medicine && d.prescribed == s.medicines[line].prescribed))
             && d.prescribed is int && d.prescribed > 0 && d.prescribed <= 1000
@@ -201,6 +216,84 @@ service cloud.firestore {
             && d.pharmacist == get(pharmacistProfile()).data.name
             && ((d.given == prior && d.batch == '') || (d.given > prior && validStock(d,prior)));
         }
+        // Additional supply only for outstanding prescribed units with immutable receipt.
+        function repeatReceipt(r) { return /databases/$(database)/documents/pharmacyHandwritten/$(id)/dispensing/$(line)/redispensing/$(r); }
+        function validRepeat(d,prior) {
+          let r = d.redispenseReceipt;
+          let receipt = getAfter(repeatReceipt(r)).data;
+          return validId(r) && !exists(repeatReceipt(r))
+            && receipt.previousGiven == prior && receipt.given == d.given
+            && receipt.batch == d.batch && receipt.recordedBy == request.auth.uid
+            && receipt.recordedAt == request.time;
+        }
+        match /redispensing/{receiptId} {
+          function validAdditionalSupply(d) {
+            let path = handwrittenLine(id,line);
+            let old = get(path).data;
+            let next = getAfter(path).data;
+            return 'dispensingFinalizedAt' in sheet()
+              && activeStay(get(placement(sheet().patient)).data,sheet().stayId)
+              && validId(receiptId) && next.redispenseReceipt == receiptId
+              && d.keys().hasOnly(['previous','previousGiven','given','batch','reason','recordedBy','recordedAt'])
+              && d.previous == old && d.previousGiven == old.given && d.given == next.given && d.given > old.given
+              && d.given <= next.prescribed && d.batch == next.batch
+              && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 300
+              && d.recordedBy == request.auth.uid && d.recordedAt == request.time
+              && next.recordedAt == request.time && next.recordedBy == request.auth.uid;
+          }
+          allow read: if pharmacist() || readable();
+          allow create: if pharmacist() && validAdditionalSupply(request.resource.data);
+        }
+        // Voiding is an immutable correction for a verified recording error only.
+        function correctionPath(r) { return /databases/$(database)/documents/pharmacyHandwritten/$(id)/dispensing/$(line)/corrections/$(r); }
+        function canCorrect() {
+          let s = sheet();
+          return 'dispensingFinalizedAt' in s && !('medicines' in s)
+            && s.status in ['Needs review','Reviewed']
+            && activeStay(get(placement(s.patient)).data,s.stayId);
+        }
+        function restoredStock(old) {
+          let before = get(stockPath(old.batch)).data;
+          let after = getAfter(stockPath(old.batch)).data;
+          return validId(old.batch) && before.name == old.medicine
+            && after.quantity == before.quantity + old.given
+            && after.lastVoidedSheet == id && after.lastVoidedLine == line;
+        }
+        function validVoid(d) {
+          let old = resource.data;
+          let r = d.correctionReceipt;
+          let audit = getAfter(correctionPath(r)).data;
+          return canCorrect() && !('voidedAt' in old) && !('redispenseReceipt' in old)
+            && only(['voidedAt','voidedBy','voidReason','correctionReceipt'])
+            && validId(r) && !exists(correctionPath(r))
+            && d.voidedAt == request.time && d.voidedBy == request.auth.uid
+            && d.voidReason is string && d.voidReason.size() > 0 && d.voidReason.size() <= 300
+            && audit.previous == old && audit.recordedAt == request.time
+            && audit.recordedBy == request.auth.uid && audit.reason == d.voidReason
+            && audit.notSupplied == true
+            && (old.given == 0 || restoredStock(old));
+        }
+        match /corrections/{receiptId} {
+          function validCorrectionAudit(d) {
+            let path = handwrittenLine(id,line);
+            let old = get(path).data;
+            let next = getAfter(path).data;
+            return canCorrect() && !('voidedAt' in old) && !('redispenseReceipt' in old)
+              && validId(receiptId) && next.correctionReceipt == receiptId
+              && next.voidedAt == request.time && next.voidedBy == request.auth.uid
+              && d.keys().hasOnly(['previous','reason','notSupplied','recordedBy','recordedAt'])
+              && d.previous == old && d.reason == next.voidReason && d.notSupplied == true
+              && d.recordedAt == request.time && d.recordedBy == request.auth.uid;
+          }
+          allow read: if pharmacist() || readable();
+          allow create: if pharmacist() && validCorrectionAudit(request.resource.data);
+        }
+        function validReplacement(d) {
+          return canCorrect() && 'voidedAt' in resource.data
+            && d.correctionReceipt == resource.data.correctionReceipt
+            && d.medicine != resource.data.medicine
+            && validLine(d,0,false,true);
+        }
         function validStock(d,prior) {
           let before = get(stockPath(d.batch)).data;
           let after = getAfter(stockPath(d.batch)).data;
@@ -209,9 +302,14 @@ service cloud.firestore {
             && after.lastHandwrittenSheet == id && after.lastHandwrittenLine == line;
         }
         allow read: if pharmacist() || readable();
-        allow create: if pharmacist() && validLine(request.resource.data,0);
-        allow update: if pharmacist() && validLine(request.resource.data,resource.data.given)
-          && request.resource.data.medicine == resource.data.medicine && request.resource.data.prescribed == resource.data.prescribed
+        allow create: if pharmacist() && validLine(request.resource.data,0,false,false) && !('correctionReceipt' in request.resource.data);
+        allow update: if pharmacist() && (validVoid(request.resource.data) || validReplacement(request.resource.data));
+        allow update: if pharmacist() && !('voidedAt' in resource.data)
+          && request.resource.data.get('correctionReceipt','') == resource.data.get('correctionReceipt','')
+          && validLine(request.resource.data,resource.data.given,('dispensingFinalizedAt' in sheet()),false)
+          && request.resource.data.medicine == resource.data.medicine && (request.resource.data.prescribed == resource.data.prescribed
+            || ('dispensingFinalizedAt' in sheet() && !('medicines' in sheet())
+                && request.resource.data.prescribed > resource.data.prescribed))
           && request.resource.data.given > resource.data.given;
       }
     }
@@ -278,13 +376,24 @@ service cloud.firestore {
       function handwrittenDebit(d) {
         let path = handwrittenLine(d.lastHandwrittenSheet,d.lastHandwrittenLine);
         let next = getAfter(path).data;
-        let prior = exists(path) ? get(path).data.given : 0;
+        let prior = exists(path) && !('voidedAt' in get(path).data) ? get(path).data.given : 0;
         return only(['quantity','lastHandwrittenSheet','lastHandwrittenLine'])
           && validId(d.lastHandwrittenSheet) && d.lastHandwrittenLine.matches('^([1-9]|[12][0-9]|30)$')
           && next.batch == batch && next.medicine == resource.data.name && next.recordedAt == request.time
           && next.recordedBy == request.auth.uid && next.given > prior
           && d.quantity is int && d.quantity >= 0 && d.quantity == resource.data.quantity - (next.given - prior)
           && resource.data.expiresAt > request.time.toMillis();
+      }
+      function voidedCredit(d) {
+        let path = handwrittenLine(d.lastVoidedSheet,d.lastVoidedLine);
+        let old = get(path).data;
+        let next = getAfter(path).data;
+        return only(['quantity','lastVoidedSheet','lastVoidedLine'])
+          && validId(d.lastVoidedSheet) && d.lastVoidedLine.matches('^([1-9]|[12][0-9]|30)$')
+          && !('voidedAt' in old) && !('redispenseReceipt' in old)
+          && old.given > 0 && old.batch == batch && old.medicine == resource.data.name
+          && next.voidedAt == request.time && next.voidedBy == request.auth.uid
+          && d.quantity is int && d.quantity == resource.data.quantity + old.given && d.quantity <= 1000000;
       }
       function validReceiptIncrease(d, prior) {
         let path = receiptPath(d.lastReceipt);
@@ -299,7 +408,7 @@ service cloud.firestore {
       allow update: if pharmacist() && (only(['quantity','lastReceipt'])
         && validReceiptIncrease(request.resource.data,resource.data.quantity));
 
-      allow update: if pharmacist() && (validDebit(request.resource.data) || handwrittenDebit(request.resource.data));
+      allow update: if pharmacist() && (validDebit(request.resource.data) || handwrittenDebit(request.resource.data) || voidedCredit(request.resource.data));
     }
     function owns(p) {
       return request.auth != null && role() == 'patient'

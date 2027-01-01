@@ -1,5 +1,5 @@
 import React,{createContext,useContext,useEffect,useRef} from 'react';
-import {ArrowUpRight,ArrowLeft,LogOut,LayoutDashboard,ClipboardList,BedDouble,Bell,FileText,Pill,Settings} from 'lucide-react';
+import {ArrowUpRight,ArrowLeft,LogOut,LayoutDashboard,ClipboardList,BedDouble,Bell,FileText,Pill,Settings,FileSearch} from 'lucide-react';
 import { PortalArt, PortalPage, ThemeToggle, useTheme } from './PortalPage.jsx';
 import {clearPortalScroll, usePortalScroll} from './portal-scroll.js';
 export const slug=s=>s.toLowerCase().replaceAll(' ','-');
@@ -64,15 +64,13 @@ export function Shell({role,section,children,firebase=false,cloud=false,onSignOu
           <p>{role.info}</p>
         </div>
         {children}
-        <footer>{cloud?'Academic prototype · Fictional records only · No live monitoring':firebase
-          ? `Local emulator · Fictional records only · ${role.id==='nurse'?'Demo monitoring only':'No live monitoring'}`
-          : 'Frontend only · Data resets on page refresh · No live monitoring'}</footer>
+        <footer className="workspace-footer"><span>NexCare · Inpatient management</span><span>{cloud?'Academic prototype · Fictional records only':firebase?'Local test environment · Fictional records only':'Frontend preview · Data is not persisted'}</span></footer>
       </div>
     </main>
   </div>;
 }
 export function Panel({title,id,sub,children}){const section=useContext(SectionContext),panelId=id||slug(title);if(section!=='overview'&&section!==panelId)return null;return <section className="panel" id={panelId}><div className="panel-head"><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{children}</section>}
-export function Table({headers,rows,empty='No records to display'}){return rows.length?<div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>:<p className="empty">{empty}</p>}
+export function Table({headers,rows,empty='No records to display'}){return rows.length?<div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>:<div className="nc-table-empty"><FileSearch size={22} aria-hidden="true"/><p>{empty}</p></div>}
 export function Tag({children,tone='blue'}){return <span className={'tag '+tone}>{children}</span>}
 export function Field({label,children}){return <label>{label}{children}</label>}
 export function Notice({children}){return <p role="status" className="notice">{children}</p>}

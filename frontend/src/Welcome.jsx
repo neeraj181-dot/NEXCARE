@@ -67,8 +67,8 @@ export default function Welcome() {
       <div className="welcome-copy">
         <h1 id="welcome-title">A clearer path <span>to inpatient care.</span></h1>
         <p>NexCare brings admissions, ward care, and patient updates together in six workspaces for hospital teams and patients.</p>
-        <a className="welcome-cta" href="#/login">Get Started <ArrowRight size={20} aria-hidden="true" /></a>
-        <p className="welcome-demo">Local prototype with fictional records</p>
+        <a className="welcome-cta" href="#/login">Sign in <ArrowRight size={20} aria-hidden="true" /></a>
+        <p className="welcome-demo">Academic prototype · Fictional records only</p>
       </div>
       <div className="welcome-art">
         <img src={bedsideArt} width="1536" height="1024"
@@ -118,7 +118,7 @@ export default function Welcome() {
           </button>
         </div>
         <figcaption className="welcome-video-bar">
-          <span>Simulated footage · Fictional ward demonstration</span>
+          <span>Illustrative footage · Simulated ward monitoring</span>
         </figcaption>
       </figure>
     </section>

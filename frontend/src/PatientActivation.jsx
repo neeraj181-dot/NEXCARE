@@ -44,7 +44,7 @@ function CloudActivationUnavailable({role, checking}) {
       <PortalArt role={role} portrait />
       <div>
         <h1>{checking ? 'Checking cloud activation' : 'Cloud patient activation unavailable'}</h1>
-        <p role="status">{checking ? 'Checking pilot access…' : 'The fictional pilot must be provisioned and reviewed before activation opens.'}</p>
+        <p role="status">{checking ? 'Checking account activation availability…' : 'Account activation is not available yet. Contact reception for assistance.'}</p>
       </div>
     </div>
   </PortalPage>;

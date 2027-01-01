@@ -1,87 +1,81 @@
 import {draftKey,useDraftState} from '../../formDrafts.js';
 import React, {useContext, useEffect, useState} from 'react';
-import {collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query} from 'firebase/firestore';
+import {doc, onSnapshot} from 'firebase/firestore';
 import Allocation from './Allocation.jsx';
 import {Panel, Table, Tag, Notice, SectionContext} from '../../components.jsx';
-import {cloudMode, db} from '../../firebase-local.js';
+import {db} from '../../firebase-local.js';
+import {MONITORED_WARDS as WARDS, watchWardAlerts} from '../../wardAlertFeed.js';
 import {OverviewCard, OverviewLink} from '../OverviewCard.jsx';
 import {assignStaff} from '../../placement.js';
 import {DischargePage} from '../Discharge.jsx';
 
-const WARDS = ['Ward A', 'Ward B', 'ICU'];
-const sourceLabels = {recorded:'Recorded test', live:'Live camera test', synthetic:'Synthetic test'};
+const sourceLabels = {recorded:'Recorded footage (test)', live:'Live camera', synthetic:'Simulated event'};
 
-function useHeadNurseSafety() {
-  const [wards, setWards] = useState({});
-  const [denied, setDenied] = useState(false);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (cloudMode) return;
-    let active = true;
-    const stops = [];
-    let timer;
-    getDocFromServer(doc(db, 'wardMonitoring', WARDS[0])).then(() => {
-      if (!active) return;
-      for (const ward of WARDS) {
-        stops.push(onSnapshot(doc(db, 'wardMonitoring', ward), {includeMetadataChanges:true}, snap => {
-          if (!active || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
-          setWards(old => ({...old, [ward]: {...old[ward], lease: snap.data() ?? null, leaseDenied: false}}));
-        }, err => {
-          if (active) setWards(old => ({...old, [ward]: {...old[ward], leaseDenied: err?.code === 'permission-denied', leaseError: true}}));
-        }));
-        stops.push(onSnapshot(query(collection(db, 'wardMonitoring', ward, 'alerts'), orderBy('detectedAt', 'desc'), limit(50)), {includeMetadataChanges:true}, snap => {
-          if (!active || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
-          const rows = snap.docs.map(row => ({...row.data(), id: row.id, ward}));
-          setWards(old => ({...old, [ward]: {...old[ward], alerts: rows, feedDenied: false, feedError: false}}));
-        }, err => {
-          if (active) setWards(old => ({...old, [ward]: {...old[ward], feedDenied: err?.code === 'permission-denied', feedError: true}}));
-        }));
-      }
-      timer = setInterval(() => setNow(Date.now()), 1000);
-    }, err => {
-      if (!active) return;
-      if (err?.code === 'permission-denied') setDenied(true);
-      else setWards({[WARDS[0]]: {feedError: true}});
+function useHeadNurseSafety(staffId) {
+  const [wards,setWards]=useState({});
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    setWards({});
+    if(!staffId)return;
+    let active=true;
+    const update=(ward,details)=>{if(active)setWards(old=>({...old,[ward]:{...old[ward],...details}}));};
+    const stopAlerts=watchWardAlerts((ward,feed)=>update(ward,{feedStatus:feed.status,alerts:feed.rows}));
+    const stops=WARDS.map(ward=>{
+      let confirmed=false;
+      return onSnapshot(doc(db,'wardMonitoring',ward),{includeMetadataChanges:true},snap=>{
+        if(snap.metadata.hasPendingWrites)return;
+        if(snap.metadata.fromCache){update(ward,{leaseStatus:confirmed?'unavailable':'checking',lease:null});return;}
+        confirmed=true;
+        update(ward,{leaseStatus:'ready',lease:snap.data()??null});
+      },()=>update(ward,{leaseStatus:'unavailable',lease:null}));
     });
-    return () => { active = false; stops.forEach(stop => stop()); if (timer) clearInterval(timer); };
-  }, []);
-
-  const items = WARDS.flatMap(ward => wards[ward]?.alerts || [])
-    .sort((a, b) => (b.detectedAt?.toMillis?.() || 0) - (a.detectedAt?.toMillis?.() || 0));
-  const pending = items.filter(a => !a.acknowledgedAt).length;
-  const activeWards = WARDS.filter(ward => wards[ward]?.lease?.expiresAt?.toMillis?.() > now);
-  const allDenied = denied || WARDS.every(ward => wards[ward]?.feedDenied);
-  const loaded = cloudMode || allDenied || WARDS.some(ward => wards[ward]?.alerts !== undefined || wards[ward]?.feedError);
-  return {wards, items, pending, activeWards, denied: allDenied, loaded, now};
+    const timer=setInterval(()=>setNow(Date.now()),1000);
+    return ()=>{active=false;stopAlerts();stops.forEach(stop=>stop());clearInterval(timer);};
+  },[staffId]);
+  const availableWards=WARDS.filter(ward=>wards[ward]?.feedStatus==='ready');
+  const failedWards=WARDS.filter(ward=>wards[ward]?.feedStatus==='unavailable');
+  const checkingWards=WARDS.filter(ward=>!['ready','unavailable'].includes(wards[ward]?.feedStatus));
+  const items=availableWards.flatMap(ward=>wards[ward].alerts||[]).sort((a,b)=>(b.detectedAt?.toMillis?.()||0)-(a.detectedAt?.toMillis?.()||0));
+  const pending=items.filter(a=>!a.acknowledgedAt).length;
+  const activeWards=WARDS.filter(ward=>wards[ward]?.leaseStatus==='ready'&&wards[ward]?.lease?.expiresAt?.toMillis?.()>now);
+  return {wards,items,pending,activeWards,availableWards,failedWards,checkingWards,now};
 }
 
 function HeadNurseSafety({safety}) {
-  const {wards, items, activeWards, denied, loaded, now} = safety;
-  const statusLabel = cloudMode
-    ? 'Monitoring disconnected in cloud pilot'
-    : activeWards.length
-      ? 'Active demo monitoring: ' + activeWards.join(', ')
-      : 'Monitoring disconnected';
-  return <Panel id="safety-alerts" title="Ward safety alerts" sub="Local demonstration · Ward-scoped possible-fall alerts (Ward A, Ward B, ICU)">
-    <div className="status-strip" role="status">
-      <span>{statusLabel}</span>
-      {!cloudMode && WARDS.map(ward => {
-        const lease = wards[ward]?.lease;
-        const active = lease?.expiresAt?.toMillis?.() > now;
-        return <span key={ward}>{ward}: <b>{active ? (lease.mode === 'live' ? 'Live camera test' : 'Recorded replay') : 'Disconnected'}</b></span>;
-      })}
+  const {wards, items, availableWards, failedWards, checkingWards, now} = safety;
+  const pending = items.filter(alert=>!alert.acknowledgedAt);
+  const acknowledged = items.filter(alert=>alert.acknowledgedAt);
+  const unavailable = failedWards.length===WARDS.length;
+  function wardState(ward) {
+    const data=wards[ward], lease=data?.lease;
+    if(data?.leaseStatus==='unavailable') return ['Monitoring status unavailable','unknown'];
+    if(data?.leaseStatus!=='ready') return ['Checking connection','unknown'];
+    if(lease?.expiresAt?.toMillis?.()>now) return [lease.mode==='live'?'Live camera':'Recorded replay','active'];
+    return ['Disconnected','offline'];
+  }
+  const row=alert=>[alert.ward,sourceLabels[alert.source] ?? 'Unknown source',
+    alert.detectedAt?.toDate?.().toLocaleString() || 'Not recorded',
+    <Tag tone={alert.acknowledgedAt?'blue':'amber'}>{alert.acknowledgedAt?'Acknowledged':'Awaiting ward verification'}</Tag>];
+  return <Panel id="safety-alerts" title="Ward safety alerts" sub="Monitoring and incident review across Ward A, Ward B and ICU">
+    <div className="nc-head-safety-wards" aria-label="Ward monitoring status">
+      {WARDS.map(ward=>{const [label,tone]=wardState(ward);return <div key={ward}>
+        <strong>{ward}</strong><span className={'nc-ward-state nc-ward-state--'+tone}><i aria-hidden="true"/>{label}</span><small className="nc-feed-status">{wards[ward]?.feedStatus==='ready'?'Alert feed connected':wards[ward]?.feedStatus==='unavailable'?'Alert feed unavailable':'Checking alert feed…'}</small>
+      </div>})}
     </div>
-    <Notice>Fictional local demo only. Possible-fall alerts require human verification by ward nursing staff and do not represent clinical accuracy or live hospital readiness.</Notice>
-    {cloudMode ? <p className="empty">Local detector bridge is not connected to the cloud pilot.</p>
-      : denied ? <p className="empty">Ward alert overview requires updated Firestore rules on this emulator session; ward nurses remain connected to their assigned ward.</p>
-      : !loaded ? <p className="empty">Checking ward alerts…</p>
-      : !items.length ? <p className="empty">No possible-fall alerts recorded across Ward A, Ward B, or ICU.</p>
-      : items.map(alert => <div className="status-strip" key={alert.ward + ':' + alert.id}>
-        <span><b>Possible fall</b> · {sourceLabels[alert.source] ?? 'Unknown source'}</span>
-        <span><b>{alert.ward}</b></span>
-        <span><time dateTime={alert.detectedAt.toDate().toISOString()}>{alert.detectedAt.toDate().toLocaleString()}</time></span>
-        <span><Tag tone={alert.acknowledgedAt ? 'blue' : 'amber'}>{alert.acknowledgedAt ? 'Acknowledged' : 'Needs ward nurse verification'}</Tag></span>
-      </div>)}
+    {unavailable ? <Notice>All ward alert feeds are unavailable. Check the connection or refresh to reconnect.</Notice>
+      : <>
+        {failedWards.length>0&&<Notice>Alert feed unavailable for {failedWards.join(', ')}. Other connected wards remain visible.</Notice>}
+        {checkingWards.length>0&&<p role="status" className="empty">Checking {checkingWards.join(', ')} alert feed…</p>}
+        {availableWards.length>0&&<>
+        <section className="nc-head-alert-section"><h3>Active safety alerts <Tag tone={pending.length?'amber':'blue'}>{pending.length} awaiting acknowledgement{availableWards.length<WARDS.length?' (available wards)':''}</Tag></h3>
+          <Table headers={['Ward','Detection source','Detected at','Status']} rows={pending.map(row)} empty="No unacknowledged alerts in the available ward feed."/>
+        </section>
+        <section className="nc-head-alert-section"><h3>Acknowledged alerts <Tag>{acknowledged.length} recorded</Tag></h3>
+          <Table headers={['Ward','Detection source','Detected at','Status']} rows={acknowledged.map(row)} empty="No acknowledged alerts in the available ward feed."/>
+        </section>
+        </>}
+      </>}
+    <p className="nc-safety-note">Academic prototype · Possible-fall alerts require ward nursing staff verification and are not clinically validated.</p>
   </Panel>;
 }
 
@@ -143,8 +137,7 @@ function Overview({placement, safety}) {
   const {requests, beds} = placement;
   const pending = requests.filter(q => ['waiting','verified','reserved'].includes(q.status));
   const active = requests.filter(q => q.status === 'occupied');
-  const sub = cloudMode ? 'Monitoring disconnected'
-    : safety.activeWards.length ? 'Active demo: ' + safety.activeWards.join(', ') : 'Monitoring disconnected';
+  const sub = safety.failedWards.length===WARDS.length?'Ward alerts unavailable':safety.availableWards.length<WARDS.length?'Alert coverage: '+safety.availableWards.length+' of '+WARDS.length+' wards':safety.activeWards.length?'Active wards: '+safety.activeWards.join(', '):'All ward alert feeds connected';
   return <>
     <OverviewCard title="Bed placement"
       metrics={[
@@ -164,8 +157,8 @@ function Overview({placement, safety}) {
         <OverviewLink role="head-nurse" page="ward-staffing">View ward staffing</OverviewLink>
       </OverviewCard>
       <OverviewCard title="Ward safety" sub={sub}
-        metrics={[["Unacknowledged ward alerts", safety.pending]]}
-        message={safety.denied ? 'Ward alerts available to assigned ward nurses.' : 'Fictional local demo · Human verification required.'}>
+        metrics={[["Unacknowledged ward alerts", safety.availableWards.length===WARDS.length?safety.pending:safety.availableWards.length?safety.pending+' (partial)':safety.checkingWards.length?'Checking…':'Unavailable']]}
+        message={'Possible falls require ward nurse verification.'}>
         <OverviewLink role="head-nurse" page="safety-alerts">View safety alerts</OverviewLink>
       </OverviewCard>
     </div>
@@ -175,7 +168,7 @@ function Overview({placement, safety}) {
 export function HeadNurse({placement, staffId}) {
   const section = useContext(SectionContext);
   const overview = section === 'overview';
-  const safety = useHeadNurseSafety();
+  const safety = useHeadNurseSafety(staffId);
   return <>
     {overview && <Overview placement={placement} safety={safety} />}
     {/* Keep the bed review selection when returning from the overview. */}

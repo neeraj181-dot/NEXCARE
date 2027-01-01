@@ -1,35 +1,31 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Bell,Check,ChevronRight,X,AlertTriangle,ArrowUpRight} from 'lucide-react';
-import {collection,doc,getDocFromServer,limit,onSnapshot,orderBy,query,where} from 'firebase/firestore';
-import {cloudMode, db} from './firebase-local.js';
+import {collection,doc,limit,onSnapshot,orderBy,query,where} from 'firebase/firestore';
+import {db} from './firebase-local.js';
+import {MONITORED_WARDS as WARDS, watchWardAlerts} from './wardAlertFeed.js';
 import './portal-notifications.css';
 
-const WARDS=['Ward A','Ward B','ICU'];
 const ts=t=>typeof t?.toMillis==='function'?t.toMillis():0;
 const labelDate=t=>t?new Date(t).toLocaleString():'';
 const nameOf=r=>r.patientName||r.patient||'Patient';
 const item=(id,title,detail,to,time=0,urgent=false)=>({id,title,detail,to,time,urgent});
 const snapshotRows=snap=>snap.docs.map(d=>({...d.data(),id:d.id}));
 
-function useRoleFeed(role,profile){
+function useRoleFeed(role,profile,staffUid){
   const [feed,setFeed]=useState({rows:[],error:false,ready:false});
-  const uid=profile?.uid,ward=profile?.ward;
+  const uid=profile?.uid??staffUid,ward=profile?.ward;
   useEffect(()=>{
     setFeed({rows:[],error:false,ready:false});
     if(role==='nurse'&&!ward)return;
-    if(role==='head-nurse'&&!cloudMode){
-      let active=true;const byWard={};const stops=[];
-      getDocFromServer(doc(db,'wardMonitoring',WARDS[0])).then(()=>{
-        if(!active)return;
-        for(const w of WARDS){
-          stops.push(onSnapshot(query(collection(db,'wardMonitoring',w,'alerts'),orderBy('detectedAt','desc'),limit(50)),{includeMetadataChanges:true},snap=>{
-            if(!active||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;
-            byWard[w]=snap.docs.map(d=>({...d.data(),id:d.id,ward:w}));
-            setFeed({rows:WARDS.flatMap(name=>byWard[name]||[]),ready:true,error:false});
-          },err=>{if(active&&err?.code!=='permission-denied')setFeed(old=>({...old,ready:true,error:true}));else if(active)setFeed(old=>({...old,ready:true}));}));
-        }
-      },()=>active&&setFeed({rows:[],ready:true,error:false}));
-      return()=>{active=false;stops.forEach(s=>s());};
+    if(role==='head-nurse'){
+      if(!uid)return;
+      const byWard={};
+      return watchWardAlerts((ward,wardFeed)=>{
+        byWard[ward]=wardFeed;
+        const states=WARDS.map(w=>byWard[w]?.status||'checking');
+        const loading=states.includes('checking');
+        setFeed({rows:WARDS.flatMap(w=>byWard[w]?.status==='ready'?byWard[w].rows:[]),ready:states.includes('ready')||!loading,error:states.includes('unavailable'),loading});
+      });
     }
     let ref;
     if(role==='nurse')ref=query(collection(db,'wardMonitoring',ward,'alerts'),orderBy('detectedAt','desc'),limit(50));
@@ -128,20 +124,20 @@ function NotificationToasts({toasts,dismiss,onRead}){
 }
 
 export function PortalNotifications({role,data,uid}){
-  const feed=useRoleFeed(role,data.profile);
+  const feed=useRoleFeed(role,data.profile,uid);
   const patientFeed=usePatientFeed(role,data.profile);
   const [open,setOpen]=useState(false),[seen,setSeen]=useState(()=>new Set()),wrap=useRef(null);
   useEffect(()=>{if(!open)return;function outside(e){if(!wrap.current?.contains(e.target))setOpen(false);}function escape(e){if(e.key==='Escape')setOpen(false);}document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);}},[open]);
   const notices=buildPortalNotifications(role,data,feed,patientFeed);
-  const liveReady=role==='patient'?patientFeed.ready:role==='nurse'||role==='pharmacy'?feed.ready:true;
+  const liveReady=role==='patient'?patientFeed.ready:['head-nurse','nurse','pharmacy'].includes(role)?feed.ready:true;
   const {toasts,dismiss,dismissAll}=useNotificationToasts(notices,liveReady);
   const unread=notices.filter(n=>!seen.has(n.id)).length;
   function mark(id){setSeen(old=>new Set([...old,id]));}
   return <div className="notification-wrap" ref={wrap}><button type="button" className="notification-bell outline" title="Notifications" aria-label={'Notifications'+(unread?', '+unread+' unread':'')} aria-expanded={open} onClick={()=>setOpen(x=>!x)}><Bell size={20} aria-hidden="true"/>{unread>0&&<span className="notification-count">{Math.min(unread,60)}</span>}</button>
-    {open&&<section className="notification-popover" aria-label="Notifications"><header><div><h3>Notifications</h3><p>{unread?unread+' unread updates':'You are up to date'}</p></div><button type="button" className="outline" aria-label="Close notifications" onClick={()=>setOpen(false)}><X size={18}/></button></header>
+    {open&&<section className="notification-popover" aria-label="Notifications"><header><div><h3>Notifications</h3><p>{unread?unread+' unread updates':feed.error?'Some updates unavailable':role==='head-nurse'&&(!feed.ready||feed.loading)?'Checking ward alerts…':'You are up to date'}</p></div><button type="button" className="outline" aria-label="Close notifications" onClick={()=>setOpen(false)}><X size={18}/></button></header>
       {notices.length>0&&<button type="button" className="outline notification-mark" onClick={()=>{setSeen(new Set(notices.map(n=>n.id)));dismissAll();}}><Check size={15}/> Mark all read</button>}
       {(feed.error||patientFeed.error)&&<p role="status" className="notification-empty">Some notifications are unavailable. Check your connection.</p>}
-      {!notices.length&&<p className="notification-empty">No notifications right now.</p>}
+      {!notices.length&&!feed.error&&!(role==='head-nurse'&&(!feed.ready||feed.loading))&&<p className="notification-empty">No notifications right now.</p>}
       <div className="notification-list">{notices.map(n=><a key={n.id} href={n.to} className={'notification-entry'+(!seen.has(n.id)?' unread':'')+(n.urgent?' urgent':'')} onClick={()=>{mark(n.id);setOpen(false);}}><div><strong>{n.title}</strong><p>{n.detail}</p>{n.time>0&&<small>{labelDate(n.time)}</small>}</div><ChevronRight size={17} aria-hidden="true"/></a>)}</div>
       <p className="notification-footer">In-app updates only. Reading a notice does not acknowledge a clinical alert.</p></section>}
     <NotificationToasts toasts={toasts} dismiss={dismiss} onRead={mark}/>

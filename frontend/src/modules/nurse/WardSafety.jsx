@@ -16,7 +16,7 @@ import {db} from '../../firebase-local.js';
 import {Panel} from '../../components.jsx';
 import './ward-safety.css';
 
-const sourceLabels = {recorded:'Recorded test', live:'Live camera test', synthetic:'Synthetic test'};
+const sourceLabels = {recorded:'Recorded footage (test)', live:'Live camera', synthetic:'Simulated event'};
 
 function formatTime(value) {
   return value?.toDate ? value.toDate().toLocaleString() : '—';
@@ -43,8 +43,8 @@ export function useWardSafety(ward) {
   const active = !monitoringError && lease?.expiresAt?.toMillis() > now;
   const mode = !active ? 'disconnected' : lease.mode;
   const status = monitoringError ? 'Monitoring status unavailable'
-    : active && lease.mode === 'live' ? 'Live camera active · Demo only'
-    : active && lease.mode === 'recorded' ? 'Recorded replay active · Demo only'
+    : active && lease.mode === 'live' ? 'Live camera connected'
+    : active && lease.mode === 'recorded' ? 'Recorded replay active'
     : lease === undefined ? 'Checking monitoring connection…' : 'Monitoring disconnected';
   const latestUpdate = alerts?.[0]?.detectedAt || (active ? lease?.expiresAt : null);
   return {
@@ -115,14 +115,14 @@ export function WardSafety({profile, safety}) {
   const modeSummary = monitoringError
     ? 'Status unavailable'
     : active && mode === 'live'
-      ? 'Live · Local demo stream'
+      ? 'Live camera monitoring'
       : active && mode === 'recorded'
-        ? 'Recorded test · Local demo replay'
+        ? 'Recorded test footage'
         : safety.lease === undefined
           ? 'Checking monitoring connection…'
           : 'Disconnected · Detector heartbeat inactive';
 
-  return <Panel title="Safety alerts" sub="Ward-only monitoring · Human verification required">
+  return <Panel title="Safety alerts" sub="Patient safety monitoring · Human verification required">
     <div className="ward-safety">
       <section className="ws-status-card" aria-label="Ward monitoring status">
         <div className="ws-status-top">
@@ -151,17 +151,10 @@ export function WardSafety({profile, safety}) {
         </dl>
       </section>
 
-      <div className="ws-disclaimer" role="note">
-        <Info size={16} aria-hidden="true"/>
-        <span>
-          Fictional local demo only. Possible-fall alerts require human verification and do not represent clinical accuracy or live hospital readiness.
-          Alerts are scoped to {profile.ward} without patient names, bed numbers, or video feeds.
-        </span>
-      </div>
 
       {(error || feedError || monitoringError) && <div className="ws-error-box" role="alert">
         <AlertTriangle size={17} aria-hidden="true"/>
-        <span>{error || (feedError ? 'Ward alerts are unavailable. Check your ward assignment and local connection.' : 'Monitoring heartbeat status could not be loaded.')}</span>
+        <span>{error || (feedError ? 'Ward alerts are unavailable. Check your ward assignment and connection.' : 'Monitoring heartbeat status could not be loaded.')}</span>
       </div>}
 
       {loading ? <div className="ws-state-box" role="status">
@@ -187,9 +180,9 @@ export function WardSafety({profile, safety}) {
               {unacknowledged.length
                 ? <AlertTriangle size={18} aria-hidden="true"/>
                 : <CheckCircle2 size={18} aria-hidden="true"/>}
-              <span>Action required</span>
+              <span>Active safety alerts</span>
             </h3>
-            <span className="ws-section-count">{unacknowledged.length} unacknowledged</span>
+            <span className="ws-section-count">{unacknowledged.length} awaiting acknowledgement</span>
           </div>
 
           {unacknowledged.length ? <div className="ws-urgent-list">
@@ -198,19 +191,18 @@ export function WardSafety({profile, safety}) {
               const formatted = formatTime(alert.detectedAt);
               const sourceText = sourceLabels[alert.source] ?? 'Unknown source';
               return <article className="ws-urgent-card" key={alert.id}>
+                <span className="ws-alert-icon" aria-hidden="true"><ShieldAlert size={26}/></span>
                 <div className="ws-urgent-body">
                   <div className="ws-urgent-title">
-                    <span className="ws-urgent-pill"><AlertTriangle size={12} aria-hidden="true"/> Action required</span>
                     <strong>Possible fall detected</strong>
+                    <span className="ws-urgent-pill"><span className="ws-priority-dot"/> Needs immediate review</span>
                   </div>
-                  <div className="ws-alert-details">
-                    <span>Ward: <b>{profile.ward}</b></span>
-                    <span>Source: <b>{sourceText}</b></span>
-                    <span>
-                      <Clock size={13} aria-hidden="true"/>
-                      <time dateTime={iso}>{formatted}</time>
-                    </span>
-                  </div>
+                  <dl className="ws-alert-details">
+                    <div><dt>Location</dt><dd>{profile.ward}</dd></div>
+                    <div><dt>Detected by</dt><dd>{sourceText}</dd></div>
+                    <div><dt>Detected at</dt><dd><time dateTime={iso}>{formatted}</time></dd></div>
+                  </dl>
+                  <p className="ws-response-guidance">Verify the event in the ward. Acknowledging confirms receipt, not that the incident is resolved.</p>
                 </div>
                 <button
                   type="button"
@@ -220,7 +212,7 @@ export function WardSafety({profile, safety}) {
                   onClick={() => acknowledge(alert.id)}
                 >
                   <CheckCircle2 size={16} aria-hidden="true"/>
-                  <span>{busy === alert.id ? 'Saving…' : 'Acknowledge'}</span>
+                  <span>{busy === alert.id ? 'Acknowledging…' : 'Acknowledge'}</span>
                 </button>
               </article>;
             })}
@@ -234,7 +226,7 @@ export function WardSafety({profile, safety}) {
           <div className="ws-section-head">
             <h3 id="ws-history-heading">
               <Clock size={17} aria-hidden="true"/>
-              <span>Alert history</span>
+              <span>Acknowledged alerts</span>
             </h3>
             <span className="ws-section-count">{acknowledged.length} acknowledged</span>
           </div>
@@ -263,6 +255,7 @@ export function WardSafety({profile, safety}) {
           </div> : <p className="empty">No acknowledged alerts in recent ward history yet.</p>}
         </section>
       </>}
+      <aside className="ws-disclaimer" role="note"><Info size={15} aria-hidden="true"/><span>Academic prototype · Not clinically validated. Alerts indicate a possible fall and require staff verification; no patient identity or video is included.</span></aside>
     </div>
   </Panel>;
 }

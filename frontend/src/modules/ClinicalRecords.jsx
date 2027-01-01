@@ -81,7 +81,7 @@ export function History({admission:{patient,stayId}, kind, headers, cells}) {
     rows={rows.map((r,i)=>[<>{!i && <strong>Latest · </strong>}{r.recordedAt.toDate().toLocaleString()}</>,r.authorName,...cells(r)])}/>;
 }
 
-export function RecordForm({profile, admission, kind, parse, children, action, success, savingLabel = 'Saving.', onSaved}) {
+export function RecordForm({profile, admission, kind, parse, children, action, success, savingLabel = 'Saving.', onSaved, onClose}) {
   const [busy,setBusy] = useState(false);
   const [message,report] = useState('');
   const draft=useDraftForm(draftKey(profile.uid,'clinical',admission.patient,admission.stayId,kind),['temperatureC','pulseBpm','breathsPerMin','systolic','diastolic','spo2','notes','note','diagnosis','plan','result','test','value','unit']);
@@ -108,7 +108,10 @@ export function RecordForm({profile, admission, kind, parse, children, action, s
   return <>
     <form {...draft.props} onSubmit={save} onChange={()=>report('')} aria-busy={busy}>
       {children}
-      <button type="submit" disabled={busy} aria-busy={busy}>{busy&&onSaved&&<span className="nc-save-spinner" aria-hidden="true"/>}{busy?savingLabel:action}</button>
+      {onClose ? <div className="nursing-observation-actions">
+        <button type="submit" disabled={busy} aria-busy={busy}>{busy&&onSaved&&<span className="nc-save-spinner" aria-hidden="true"/>}{busy?savingLabel:action}</button>
+        <button type="button" className="outline" disabled={busy} onClick={onClose}>Close</button>
+      </div> : <button type="submit" disabled={busy} aria-busy={busy}>{busy&&onSaved&&<span className="nc-save-spinner" aria-hidden="true"/>}{busy?savingLabel:action}</button>}
     </form>
     {message && <Notice>{message}</Notice>}
   </>;

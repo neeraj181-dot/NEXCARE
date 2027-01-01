@@ -58,3 +58,19 @@ export function PortalPage({ className, header, children }) {
     </main>
   );
 }
+
+export function SessionLoading({opening=false}) {
+  const [theme] = useTheme();
+  return <main className="entry-page nexcare-loading" data-theme={theme}>
+    <section className="nexcare-loading-content" role="status" aria-live="polite">
+      <img src="/nexcare-wordmark.svg" alt="NexCare" width="220" height="51" />
+      <svg className="nexcare-loading-ecg" viewBox="0 0 220 54" aria-hidden="true" focusable="false">
+        <path className="nexcare-loading-ecg-track" d="M4 28H56L64 17L76 38L92 5L106 48L119 21L127 28H216" pathLength="100" />
+        <path className="nexcare-loading-ecg-trace" d="M4 28H56L64 17L76 38L92 5L106 48L119 21L127 28H216" pathLength="100" />
+      </svg>
+      <div className="nexcare-loading-progress" aria-hidden="true"><span /></div>
+      <h1>{opening?'Opening your workspace':'Checking your session'}</h1>
+      <p>Please wait a moment.</p>
+    </section>
+  </main>;
+}

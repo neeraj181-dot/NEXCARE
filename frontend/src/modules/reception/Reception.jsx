@@ -266,7 +266,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
 
   return <section className="reg-workspace" aria-label="Patient registration">
     <header className="reg-header">
-      <div><h2>Identify the patient</h2><p>{registrationOnly ? (registerPatient ? 'Register patients and confirm their activation email.' : 'Register one fictional patient for the cloud activation test.') : 'Find or register a patient, then record clinical authorization for admission.'}</p></div>
+      <div><h2>Identify the patient</h2><p>{registrationOnly ? (registerPatient ? 'Register patients and confirm their activation email.' : 'Register a patient and prepare their account activation.') : 'Find or register a patient, then record clinical authorization for admission.'}</p></div>
 
     </header>
     {message && <Notice>{message}</Notice>}
@@ -309,7 +309,7 @@ function Registration({ s, update, openQueue, staffId, registrationOnly, registe
         </div>
         <section className="reg-card">
           <div className="reg-card-heading"><span className="reg-icon"><UserRoundPlus size={23} aria-hidden="true"/></span><div><h3>Register a new patient</h3><p>Create a record only if the patient is not already registered.</p></div></div>
-          {registrationForm || (registrationOnly && <Notice>The fictional pilot registration is already saved.</Notice>)}
+          {registrationForm || (registrationOnly && <Notice>The patient registration is already saved.</Notice>)}
         </section>
       </div>
       {!registrationOnly && !registerPatient && <section className="reg-emergency"><AlertCircle size={23} aria-hidden="true"/><div><h3>Emergency admission</h3><p>Emergency care can begin immediately. If identity is unknown, use one temporary ID until details are available.</p></div>

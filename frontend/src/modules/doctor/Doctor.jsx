@@ -190,7 +190,7 @@ export function Doctor({profile,assigned}) {
         rows={assigned.map(a=>[a.patientName,a.patient,a.ward,a.bed])}
         empty="No patients are currently assigned to you." />
     </Panel>
-    <Panel title="Clinical records" sub="Current admission only · Fictional records">
+    <Panel title="Clinical records" sub="Observations and care notes for the current admission">
       <PatientChart assigned={assigned} enhanced>{admission=><>
         <VitalHistory admission={admission} doctor={profile}/>
         <div className="doctor-note-editor"><h3>Doctor notes</h3>
@@ -204,7 +204,7 @@ export function Doctor({profile,assigned}) {
     {LAB_RESULTS_ENABLED && <Panel title="Lab results" sub="Laboratory records are not connected to these admissions.">
       <p className="empty">No linked results available.</p>
     </Panel>}
-    <Panel title="Prescriptions" sub="Fictional orders · Handwritten sheets remain separate from structured Pharmacy orders.">
+    <Panel title="Prescriptions" sub="Create and review handwritten or structured prescriptions.">
       <PatientChart assigned={assigned} enhanced>{admission=><>
         <HandwritingPad key={admission.stayId} profile={profile} admission={admission}/>
         <DoctorHandwrittenSheets admission={admission}/>

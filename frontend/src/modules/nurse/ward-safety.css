@@ -432,3 +432,35 @@
     width: 100%;
   }
 }
+
+/* Clinical-style alert triage: priority belongs to the event, not the whole page. */
+.ws-section--urgent{padding:0;border:0;background:transparent}
+.ws-section--urgent .ws-section-head h3{color:var(--ink)}
+.ws-section--urgent .ws-section-count{border-radius:5px}
+.ws-urgent-card{grid-template-columns:48px minmax(0,1fr) auto;gap:16px;align-items:start;padding:18px;border:1px solid var(--line);border-inline-start:4px solid var(--ws-urgent-btn);border-radius:8px;background:var(--paper)}
+.ws-alert-icon{width:46px;height:46px;display:grid;place-items:center;border-radius:8px;background:var(--ws-urgent-badge-bg);color:var(--ws-urgent-ink)}
+.ws-urgent-body{gap:12px}
+.ws-urgent-title{gap:8px 12px;align-items:center}
+.ws-urgent-title strong{font-size:18px;line-height:1.35;color:var(--ink);font-weight:700}
+.ws-urgent-pill{padding:4px 8px;font-size:11px;letter-spacing:.01em}
+.ws-priority-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.ws-alert-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 18px;margin:0;padding:12px 0;border-block:1px solid var(--line)}
+.ws-alert-details div{min-width:0}
+.ws-alert-details dt{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.025em}
+.ws-alert-details dd{color:var(--ink);font-size:13px;line-height:1.45;font-weight:650;margin:3px 0 0;overflow-wrap:anywhere}
+.ws-response-guidance{color:var(--muted);font-size:12px;line-height:1.5;margin:0}
+.frame .ws-urgent-card button.ws-ack-button{align-self:center;border-radius:6px;min-width:148px;background:#b42318;border-color:#b42318}
+.frame .ws-urgent-card button.ws-ack-button:hover:not(:disabled){background:#8f1b12;border-color:#8f1b12}
+.ws-disclaimer{padding:8px 0;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+@media(max-width:860px){
+  .ws-urgent-card{grid-template-columns:40px minmax(0,1fr);gap:12px}
+  .ws-alert-icon{width:40px;height:40px}
+  .frame .ws-urgent-card button.ws-ack-button{grid-column:2;justify-self:start;min-width:0;width:auto}
+}
+@media(max-width:520px){
+  .ws-urgent-card{padding:12px;gap:10px}
+  .ws-urgent-title strong{font-size:16px}
+  .ws-alert-details{grid-template-columns:1fr 1fr;gap:8px}
+  .ws-alert-details div:last-child{grid-column:1/-1}
+  .frame .ws-urgent-card button.ws-ack-button{grid-column:1/-1;width:100%}
+}

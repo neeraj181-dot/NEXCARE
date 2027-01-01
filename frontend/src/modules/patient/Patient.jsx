@@ -157,7 +157,7 @@ function DischargeSummary({profile,stay}){
   if(summary===undefined) return <p role="status">Loading discharge summary…</p>;
   if(!summary) return <Notice>No released discharge summary is available.</Notice>;
   return <>
-    <p className="empty">Fictional discharge · {local(stay.dischargedAt)} · {summary.doctor}</p>
+    <p className="empty">Discharged · {local(stay.dischargedAt)} · {summary.doctor}</p>
     <DischargeProgress status="discharged"/>
     <h3>Discharge summary</h3><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{summary.summary}</p>
     <DischargeMedicines medications={summary.medications}/>
@@ -209,12 +209,12 @@ export function Patient({profile}){
   return <>
     <Panel title="My admission" sub={profile.name+' · '+profile.patient}>
       {overview?<>
-        {stay?<div className="status-strip">
-          <span>Status <b>Admitted</b></span>
-          <span>Ward <b>{stay.ward || 'Not recorded'}</b></span>
-          <span>Bed <b>{stay.bed || 'Not recorded'}</b></span>
-          <span>Treating doctor <b>{stay.doctor || 'Not assigned'}</b></span>
-        </div>:<p className="empty">No active admission. Completed stays appear in Discharge history.</p>}
+        {stay?<dl className="nc-metrics nc-admission-metrics" aria-label="Admission details">
+          <div><dt>Admission status</dt><dd><span className="nc-admitted">Admitted</span></dd></div>
+          <div><dt>Ward</dt><dd>{stay.ward || 'Not recorded'}</dd></div>
+          <div><dt>Bed</dt><dd>{stay.bed || 'Not recorded'}</dd></div>
+          <div><dt>Treating doctor</dt><dd>{stay.doctor || 'Not assigned'}</dd></div>
+        </dl>:<p className="empty">No active admission. Completed stays appear in Discharge history.</p>}
         {stay&&<PatientDischargeProgress profile={profile} stay={stay}/>}
         <div className="overview-actions">
           <OverviewLink role="patient" page="my-admission" primary>View admission</OverviewLink>

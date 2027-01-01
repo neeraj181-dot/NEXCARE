@@ -129,3 +129,8 @@
 @media(max-width:640px){.rx-letterhead{padding:16px}.rx-letterhead-meta{grid-template-columns:1fr 1fr}.rx-letterhead-meta>div:nth-child(2){border-right:0}.rx-letterhead-meta>div:last-child{grid-column:1/-1;border-top:1px solid #d5d8db}.rx-letterhead-caption{text-align:left}.rx-letterhead .rx-brand img{width:115px}.rx-signature-strip{padding:13px 16px}.rx-signature-name{text-align:left}}
 
 .rx-review-status{display:grid;gap:7px}.rx-review-status button{display:inline-flex;align-items:center;justify-content:center;gap:6px}.rx-review-status button:disabled{opacity:.8;cursor:default}.rx-sent-confirmation{color:var(--ink);font-size:12px}.rx-review-status small{font-size:11px;color:var(--muted)}
+/* Keep related actions attached to their medicine, with equal height and breathing room. */
+.dispensing-record{display:grid;min-width:0;gap:6px}
+.dispensing-record-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:2px 0 8px;min-width:0}
+.dispensing-record-actions>button{min-height:38px;flex:0 1 auto;padding:8px 14px;white-space:normal;text-align:center}
+@media(max-width:600px){.dispensing-record-actions{justify-content:stretch;gap:8px}.dispensing-record-actions>button{flex:1 1 124px;min-width:0}}

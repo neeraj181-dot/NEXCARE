@@ -121,3 +121,9 @@
 @keyframes nc-save-spin { to { transform:rotate(360deg); } }
 @media(prefers-reduced-motion:reduce) { .nc-save-spinner { animation:none; } }
 @media(max-width:480px) { .nursing-observation-complete button { width:100%; } }
+
+/* Closing a new observation keeps its tab-scoped draft; saving clears it. */
+.nursing-observation-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.nursing-observation-actions button{min-width:108px}
+.nursing-observation-closed{color:var(--muted);font-size:13px}
+@media(max-width:480px){.nursing-observation-actions button{flex:1 1 auto}}

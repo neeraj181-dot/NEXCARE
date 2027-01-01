@@ -68,7 +68,7 @@ export default function ReceptionFirebase({ role, section, sample, updateSample,
         const value = snap.docs ? snap.docs.map(row => row.data()) : snap.data() ??
           (key === 'private' && (registrationOnly || normalRegistration) ? {patients:[]} : null);
         if (!value || (key === 'beds' && !value.length)) {
-          setError(cloudMode ? 'Cloud pilot records are incomplete.' :
+          setError(cloudMode ? 'The required account records are incomplete.' :
             'Local admission data is incomplete. Check the Firebase terminal and restore a saved session before continuing.');
           return;
         }
@@ -128,7 +128,7 @@ export default function ReceptionFirebase({ role, section, sample, updateSample,
       return await runTransaction(db, async tx => {
         const snapshot = await tx.get(receptionRef);
         if (pilotRegistration) {
-          if (snapshot.exists()) throw Error('The fictional pilot registration is already saved.');
+          if (snapshot.exists()) throw Error('The patient registration is already saved.');
           const {patients, id} = transform([]);
           tx.set(receptionRef,{patients});
           return id;

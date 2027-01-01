@@ -466,3 +466,31 @@ button.bed-tile.selected{outline:3px solid #254a90;outline-offset:2px}
   .frame .workspace .content .pharmacy-dialog-header h3 { font-size: 17px; }
 }
 
+
+/* Consistent operational workspace summary cards, tables and neutral empty states. */
+.frame .workspace-footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;font-size:11px;margin-top:10px}
+.frame .nc-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:10px;margin:0 0 16px}
+.frame .nc-metrics>div{min-width:0;padding:12px 14px;background:var(--subtle);border:1px solid var(--line);border-radius:6px}
+.frame .nc-metrics dt{color:var(--muted);font-size:12px;line-height:1.4;margin-bottom:5px}
+.frame .nc-metrics dd{font-size:clamp(16px,2vw,22px);line-height:1.32;font-weight:700;color:var(--ink);margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.frame .nc-admission-metrics dd{font-size:15px}
+.nc-admitted{color:var(--ready-ink);background:var(--ready-wash);border:1px solid var(--ready-line);padding:3px 8px;border-radius:5px;font-size:12px;font-weight:650;display:inline-block}
+.frame .nc-table-empty{display:flex;align-items:center;gap:12px;min-height:60px;padding:14px;border:1px solid var(--line);background:var(--subtle);border-radius:6px;color:var(--muted);font-size:13px}
+.frame .nc-table-empty svg{flex:none;color:var(--accent-ink)}
+.frame .table-scroll{border:1px solid var(--line);border-radius:6px}
+.frame .table-scroll table th{font-size:11px;text-transform:none;letter-spacing:.015em;font-weight:650}
+.frame .table-scroll tbody tr:hover{background:var(--subtle)}
+@media(max-width:480px){.frame .nc-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.frame .nc-metrics>div{padding:10px}.frame .nc-metrics>div:only-child{grid-column:1/-1}}
+
+/* Cross-ward visibility without implying an unavailable feed is clear. */
+.nc-head-safety-wards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-bottom:16px}
+.nc-head-safety-wards>div{display:grid;gap:6px;padding:12px;background:var(--subtle);border:1px solid var(--line);border-radius:6px;min-width:0}
+.nc-head-safety-wards strong{font-size:15px;font-weight:650}
+.nc-ward-state{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.nc-ward-state i{width:8px;height:8px;flex:none;border-radius:50%;background:currentColor}
+.nc-ward-state--active{color:var(--ready-ink)}
+.nc-ward-state--offline,.nc-ward-state--unknown{color:var(--warning-ink)}
+.nc-head-alert-section{margin-top:20px}.nc-head-alert-section h3{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:16px;margin-bottom:10px}
+.nc-safety-note{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+
+.nc-feed-status{color:var(--muted);font-size:11px;line-height:1.4}
